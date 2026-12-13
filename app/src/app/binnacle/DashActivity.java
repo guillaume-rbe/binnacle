@@ -79,8 +79,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right = new RightPanelView(this, app);
         right.setDockListener(this);
         SwipeCard.link(left.card, right.card);          // a page shows in one column at a time
-        left.card.setPlayer(resumeCarPlay);
-        right.card.setPlayer(resumeCarPlay);
+        left.card.setPlayer(cardCarPlay);
+        right.card.setPlayer(cardCarPlay);
         left.card.setOnPage(turnCheck);
         right.card.setOnPage(turnCheck);
         centre.setDialListener(new CentreView.DialListener() {
@@ -226,6 +226,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     /** What CarPlay is playing, for the Now playing page of both swipe cards (null: nothing). */
     private void setNowPlaying(NowPlaying now) {
+        pausedHere.heard(now == null ? null : now.playing, SystemClock.uptimeMillis());
         right.card.setNowPlaying(now);
         left.card.setNowPlaying(now);
         refreshTurn();      // music coming or going can move Navigation between the cards
@@ -328,24 +329,52 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
     }
 
+    /** Whether this dash paused the music (a tap on Now playing), so a tap may play it again. */
+    private final MediaTap.PausedHere pausedHere = new MediaTap.PausedHere();
+
     /**
-     * A tap on paused music (the Now playing page): CarPlay's play media key through CarPlayLink's
-     * existing key call (ICarPlayEmbed sendKey, as the steering wheel's play button uses while
-     * CarPlay is on screen; no new call to xcertplay). Also from the left card, while CarPlay is
-     * behind the dial: the tap is on CarPlay's own music, so it goes to CarPlay there too.
+     * Taps on either swipe card (MediaTap; owner, 13 Dec). Now playing: CarPlay's pause or play
+     * media key through CarPlayLink's existing key call (ICarPlayEmbed sendKey, as the steering
+     * wheel's media buttons use while CarPlay is on screen; no new call to xcertplay), also from
+     * the left card while CarPlay is behind the dial. Play only after this dash's own pause with
+     * the car's Bluetooth audio there: a pause from elsewhere may be the car switching to its own
+     * music, which never hears CarPlay's again. Navigation, or paused music a tap won't play:
+     * CarPlay in the centre, as a tapped phone notification brings it up.
      */
-    private final SwipeCard.Player resumeCarPlay = new SwipeCard.Player() {
+    private final SwipeCard.Player cardCarPlay = new SwipeCard.Player() {
         @Override public boolean canPlay() {
             return carplayLink.state() == CarPlayLink.STATE_STREAMING;
         }
 
+        @Override public boolean resumable(boolean playing) {
+            // the cheap check first: this runs as the page draws
+            return pausedHere.resumable(playing, true) && StartupVolume.carBluetoothAudio(DashActivity.this);
+        }
+
         @Override public void play() {
-            long t = SystemClock.uptimeMillis();
-            if (carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))) {
-                carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
-            }
+            if (mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)) pausedHere.played();
+        }
+
+        @Override public void pause() {
+            if (mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)) pausedHere.paused(SystemClock.uptimeMillis());
+        }
+
+        @Override public boolean canOpen() {
+            return resumed && carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING;
+        }
+
+        @Override public void open() {
+            if (canOpen()) showCarPlay(CARPLAY_CENTRE);
         }
     };
+
+    /** One press and release of a media key to CarPlay; true when CarPlay took it. */
+    private boolean mediaKey(int code) {
+        long t = SystemClock.uptimeMillis();
+        if (!carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))) return false;
+        carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0));
+        return true;
+    }
 
     /**
      * The next-turn card (owner, 3 Dec): only while CarPlay isn't on screen (it shows the turn
