@@ -265,15 +265,18 @@ class CarPlayBonjour(
     }
 
     /**
-     * The up, multicast, non-loopback interfaces with any address (IPv4 or IPv6; a Wi-Fi network
-     * has its IPv6 link-local address before DHCP gives it IPv4), i.e. the networks NSD may announce
-     * a published service on, the hotspot's among them. Null when they can't be read.
+     * The networks NSD may announce a published service on, the hotspot's among them: up, multicast,
+     * non-loopback interfaces with an IPv4 or a routable IPv6 address, plus a Wi-Fi station
+     * (`wlan*`) with any address (it has its IPv6 link-local address before DHCP gives it IPv4). An
+     * idle interface with only link-local IPv6 (the P2P device `p2p0`) has no one to announce to.
+     * Null when they can't be read.
      */
     fun candidateInterfaces(): List<String>? = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { network ->
-                network.isUp && !network.isLoopback && network.supportsMulticast() &&
-                    network.inetAddresses.toList().any { !it.isLoopbackAddress }
+                val addresses = network.inetAddresses.toList().filter { !it.isLoopbackAddress }
+                network.isUp && !network.isLoopback && network.supportsMulticast() && addresses.isNotEmpty() &&
+                    (network.name.startsWith("wlan") || addresses.any { it is Inet4Address || !it.isLinkLocalAddress })
             }
             .map { it.name }
     }.getOrNull()

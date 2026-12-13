@@ -1994,6 +1994,7 @@ class CarPlayController(
     ) {
         if (airPlayAdvert !== advert || isStaleWirelessRun(generation)) return
         if (!advert.detailsSent(System.nanoTime())) return
+        val armedAt = System.nanoTime()
         var lastBlocked: String? = null
         val check = check@{
             if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.watching()) {
@@ -2003,15 +2004,16 @@ class CarPlayController(
             if (advert.isPublished()) {
                 if (blocked != null && advert.retract()) {
                     debugLog("wireless AirPlay advertisement withdrawn: $blocked; not published again")
+                    if (airPlayAdvert === advert) airPlayAdvertTimer?.cancel(false)
                 }
                 return@check
             }
             if (blocked != null) {
                 if (blocked != lastBlocked) {
+                    val after = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - armedAt)
                     debugLog(
-                        "wireless AirPlay fallback held back: no iPhone connection " +
-                            "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details, " +
-                            "but it would be announced beyond the hotspot: $blocked",
+                        "wireless AirPlay fallback held back: $blocked (no iPhone connection " +
+                            "$after s after the Wi-Fi details; it would be announced beyond the hotspot)",
                     )
                 }
                 lastBlocked = blocked
