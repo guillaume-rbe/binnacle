@@ -175,8 +175,11 @@ final class SwipeCard {
     interface Player {
         /** CarPlay would take a media key now (its session is up). */
         boolean canPlay();
-        /** A tap may play paused music again: this dash paused it and the car's Bluetooth audio is there. */
-        boolean resumable(boolean playing);
+        /**
+         * A tap may play paused music again: this dash paused it lately and the car's Bluetooth
+         * audio is there (drawing: as last seen, no fresh look).
+         */
+        boolean resumable(boolean playing, boolean drawing);
         void play();
         void pause();
         /** CarPlay is connected and could be brought up in the centre (it isn't on screen). */
@@ -618,7 +621,7 @@ final class SwipeCard {
         int action = MediaTap.NONE;
         NowPlaying np = nowPlaying;
         if (shownPage == PAGE_MEDIA && np != null) {
-            action = MediaTap.onMedia(np.playing, np.controls, player.canPlay(), player.resumable(np.playing), player.canOpen());
+            action = MediaTap.onMedia(np.playing, np.controls, player.canPlay(), player.resumable(np.playing, false), player.canOpen());
         } else if (shownPage == PAGE_NAV && route != null) {
             action = MediaTap.onNavigation(player.canOpen());
         }
@@ -636,7 +639,7 @@ final class SwipeCard {
      */
     private boolean playable() {
         NowPlaying np = nowPlaying;
-        return np != null && !np.playing && np.controls && player != null && player.canPlay() && player.resumable(false);
+        return np != null && !np.playing && np.controls && player != null && player.canPlay() && player.resumable(false, true);
     }
 
     // Now playing page layout (design px): a big cover, then title and artist (owner, 5 Nov: no

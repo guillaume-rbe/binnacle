@@ -193,6 +193,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         destroying = true;      // the unbind below is not xcertplay going away
         handler.removeCallbacks(carplayLost);
         handler.removeCallbacks(carElsewhereLook);
+        handler.removeCallbacks(redrawCards);
         handler.removeCallbacks(arrivalEnd);
         carplayAuto.release();
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
@@ -259,6 +260,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (lastCarLook >= 0 && now - lastCarLook > 2 * CarElsewhere.STEP_MS) carElsewhere.reset();
             lastCarLook = now;
             boolean carAudio = StartupVolume.carBluetoothAudio(DashActivity.this);
+            if (carAudio != carAudioSeen) { carAudioSeen = carAudio; redrawCards.run(); }   // the play button
             android.content.SharedPreferences prefs = app.prefs();
             if (carAudio && !prefs.getBoolean(CAR_BT_SEEN, false)) prefs.edit().putBoolean(CAR_BT_SEEN, true).apply();
             android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -346,9 +348,12 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             return carplayLink.state() == CarPlayLink.STATE_STREAMING;
         }
 
-        @Override public boolean resumable(boolean playing) {
-            // the cheap check first: this runs as the page draws
-            return pausedHere.resumable(playing, true) && StartupVolume.carBluetoothAudio(DashActivity.this);
+        @Override public boolean resumable(boolean playing, boolean drawing) {
+            long now = SystemClock.uptimeMillis();
+            // drawing: the car's Bluetooth audio as last looked at (no audio query per frame);
+            // a tap looks again
+            if (drawing) return pausedHere.resumable(playing, carAudioSeen, now);
+            return pausedHere.resumable(playing, true, now) && StartupVolume.carBluetoothAudio(DashActivity.this);
         }
 
         @Override public void play() {
@@ -356,7 +361,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
 
         @Override public void pause() {
-            if (mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)) pausedHere.paused(SystemClock.uptimeMillis());
+            if (!mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)) return;
+            pausedHere.paused(SystemClock.uptimeMillis());
+            carAudioSeen = StartupVolume.carBluetoothAudio(DashActivity.this);
+            handler.removeCallbacks(redrawCards);
+            handler.postDelayed(redrawCards, MediaTap.PausedHere.LIMIT_MS + 100);   // the play button goes
         }
 
         @Override public boolean canOpen() {
@@ -365,6 +374,16 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
         @Override public void open() {
             if (canOpen()) showCarPlay(CARPLAY_CENTRE);
+        }
+    };
+
+    /** The car's Bluetooth audio at the last look (the pause tap, CarElsewhere's poll), for drawing. */
+    private boolean carAudioSeen;
+
+    private final Runnable redrawCards = new Runnable() {
+        @Override public void run() {
+            right.card.carPlayChanged();
+            left.card.carPlayChanged();
         }
     };
 

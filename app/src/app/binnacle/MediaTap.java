@@ -38,29 +38,37 @@ final class MediaTap {
     }
 
     /**
-     * Remembers that this dash paused the music, until the music plays again from anywhere (after
-     * a short grace: the iPhone may report it playing once more before the pause reaches it), the
-     * dash plays it itself, or the music goes away.
+     * Remembers that this dash paused the music (a card tap; the wheel's keys don't count), until
+     * the music plays again from anywhere, the dash plays it itself, the music goes away, or
+     * {@link #LIMIT_MS} passes. A "playing" heard before the iPhone first reports the pause is
+     * its last word from before the pause reached it, so that one is ignored (for up to
+     * {@link #GRACE_MS}). The time limit is there because the car switching to its own music
+     * while CarPlay is already paused sends no word at all.
      */
     static final class PausedHere {
         static final long GRACE_MS = 3000;
+        static final long LIMIT_MS = 2 * 60_000;
         private long pausedAt = -1;
+        private boolean pauseHeard;
 
-        void paused(long now) { pausedAt = now; }
+        void paused(long now) { pausedAt = now; pauseHeard = false; }
 
         void played() { pausedAt = -1; }
 
-        void forget() { pausedAt = -1; }
-
-        /** Each Now playing update (null: nothing playing any more). */
+        /** Each Now playing report (null: nothing playing any more). */
         void heard(Boolean playing, long now) {
+            if (pausedAt < 0) return;
             if (playing == null) pausedAt = -1;
-            else if (playing && pausedAt >= 0 && now - pausedAt > GRACE_MS) pausedAt = -1;
+            else if (!playing) pauseHeard = true;
+            else if (pauseHeard || now - pausedAt > GRACE_MS) pausedAt = -1;
         }
 
-        /** A tap may play the music again: this dash paused it, it is paused, and the car's Bluetooth audio is there. */
-        boolean resumable(boolean playing, boolean carAudio) {
-            return pausedAt >= 0 && !playing && carAudio;
+        /**
+         * A tap may play the music again: this dash paused it within the time limit, it is
+         * paused, and the car's Bluetooth audio is there.
+         */
+        boolean resumable(boolean playing, boolean carAudio, long now) {
+            return pausedAt >= 0 && now - pausedAt < LIMIT_MS && !playing && carAudio;
         }
     }
 }
