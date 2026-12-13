@@ -265,17 +265,18 @@ class CarPlayBonjour(
     }
 
     /**
-     * For the log: the up, multicast, non-loopback interfaces with an IPv4 address, i.e. the
-     * candidate networks NSD announces a published service on (the hotspot's among them).
+     * The up, multicast, non-loopback interfaces with any address (IPv4 or IPv6; a Wi-Fi network
+     * has its IPv6 link-local address before DHCP gives it IPv4), i.e. the networks NSD may announce
+     * a published service on, the hotspot's among them. Null when they can't be read.
      */
-    fun candidateInterfaces(): List<String> = runCatching {
+    fun candidateInterfaces(): List<String>? = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { network ->
                 network.isUp && !network.isLoopback && network.supportsMulticast() &&
-                    network.inetAddresses.toList().any { it is Inet4Address }
+                    network.inetAddresses.toList().any { !it.isLoopbackAddress }
             }
             .map { it.name }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
 
     /** Withdraws the AirPlay service. True when it was published. */
     override fun withdraw(): Boolean {

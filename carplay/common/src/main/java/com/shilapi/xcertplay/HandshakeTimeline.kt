@@ -315,8 +315,8 @@ class HandshakeTimeline(
             line.startsWith("wireless AirPlay advertised (fallback)") -> {
                 localRow(PhaseKind.ADVERTISE, G_ADVERTISE, "Bonjour _airplay._tcp advertised (fallback)", at)
             }
-            line.startsWith("wireless AirPlay fallback skipped") -> {
-                localRow(PhaseKind.ADVERTISE, G_ADVERTISE, "AirPlay fallback skipped (unit on another network)", at)
+            line.startsWith("wireless AirPlay fallback held back") -> {
+                localRow(PhaseKind.ADVERTISE, G_ADVERTISE, "AirPlay fallback held back (beyond the hotspot)", at)
             }
             line.startsWith("wireless RFCOMM attempt=") -> {
                 val attempt = field(line, "attempt", "name")

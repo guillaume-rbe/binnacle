@@ -1994,31 +1994,46 @@ class CarPlayController(
     ) {
         if (airPlayAdvert !== advert || isStaleWirelessRun(generation)) return
         if (!advert.detailsSent(System.nanoTime())) return
+        var lastBlocked: String? = null
+        val check = check@{
+            if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.watching()) {
+                return@check
+            }
+            val blocked = AirPlayAdvertGate.blockedReason(client.candidateInterfaces(), hotspotInterface)
+            if (advert.isPublished()) {
+                if (blocked != null && advert.retract()) {
+                    debugLog("wireless AirPlay advertisement withdrawn: $blocked; not published again")
+                }
+                return@check
+            }
+            if (blocked != null) {
+                if (blocked != lastBlocked) {
+                    debugLog(
+                        "wireless AirPlay fallback held back: no iPhone connection " +
+                            "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details, " +
+                            "but it would be announced beyond the hotspot: $blocked",
+                    )
+                }
+                lastBlocked = blocked
+                return@check
+            }
+            if (advert.fallbackDue()) {
+                debugLog(
+                    "wireless AirPlay advertised (fallback): no iPhone connection " +
+                        "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
+                        "hotspot=$hotspotInterface is the only network",
+                )
+            }
+        }
         val timer = runCatching {
-            airPlayAdvertSchedulerLazy.value.schedule(
-                Runnable {
-                    if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.waiting()) {
-                        return@Runnable
-                    }
-                    val networks = client.candidateInterfaces()
-                    if (!AirPlayAdvertGate.fallbackAllowed(networks, hotspotInterface)) {
-                        debugLog(
-                            "wireless AirPlay fallback skipped: no iPhone connection " +
-                                "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details, but it " +
-                                "would be announced beyond the hotspot (hotspot=${hotspotInterface ?: "unknown"} " +
-                                "networks=${networks.joinToString().ifEmpty { "unreadable" }})",
-                        )
-                        return@Runnable
-                    }
-                    if (advert.fallbackDue()) {
-                        debugLog(
-                            "wireless AirPlay advertised (fallback): no iPhone connection " +
-                                "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
-                                "hotspot=${hotspotInterface ?: "unknown"}, no other network",
-                        )
-                    }
-                },
+            // first at the fallback time, then every second while it could publish or is
+            // published: the networks change during a bring-up (home Wi-Fi drops for the hotspot,
+            // or joins while a failing bring-up retries)
+            airPlayAdvertSchedulerLazy.value.scheduleWithFixedDelay(
+                // a throw would silently end the periodic task
+                { runCatching { check() } },
                 AIRPLAY_ADVERT_FALLBACK_MILLIS,
+                AIRPLAY_ADVERT_RECHECK_MILLIS,
                 TimeUnit.MILLISECONDS,
             )
         }.getOrNull() ?: return
@@ -2056,7 +2071,7 @@ class CarPlayController(
     /** Ends this bring-up's advertisement; the Bonjour client itself is closed by the caller. */
     private fun dropAirPlayAdvert() {
         if (airPlayAdvert?.close() == true) {
-            debugLog("wireless AirPlay advertisement withdrawn: the bring-up ended")
+            debugLog("wireless AirPlay advertisement withdrawing: the bring-up ended")
         }
         airPlayAdvert = null
         airPlayAdvertTimer?.cancel(false)
@@ -2380,6 +2395,9 @@ class CarPlayController(
         private const val CONTROL_BRING_UP_TIMEOUT_MILLIS = 5 * 60_000L
         /** How long after the iPhone first gets the Wi-Fi details the AirPlay service waits to publish. */
         private const val AIRPLAY_ADVERT_FALLBACK_MILLIS = 10_000L
+
+        /** How often the networks are checked again while the fallback could publish or is published. */
+        private const val AIRPLAY_ADVERT_RECHECK_MILLIS = 1_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L
         private const val PERMISSION_POLL_TIMEOUT_MILLIS = 120_000L
         private const val DEVICE_AVAILABILITY_POLL_INTERVAL_MILLIS = 2_000L

@@ -154,7 +154,8 @@
 >   withdrawn as soon as it opens a connection. The fallback is skipped unless the hotspot is the
 >   only network the unit is on: on a dash also on home Wi-Fi, fallbacks in failed bring-ups still
 >   added a new speaker each time (Dec 2026). The session log says which happened, how long the
->   iPhone took, and why a fallback was skipped
+>   iPhone took, and why a fallback was held back. While published, the networks are checked every
+>   second and the service is withdrawn for good if the unit joins another one
 > - Video colours converted in the app's own shader (GL_EXT_YUV_target) using the range and
 >   matrix the phone's stream declares, for GPUs that treat every decoded picture as BT.601 TV
 >   range (light-mode whites and pastels clipped); falls back to direct rendering without the
