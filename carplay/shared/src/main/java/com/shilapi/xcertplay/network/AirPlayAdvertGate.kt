@@ -64,9 +64,28 @@ class AirPlayAdvertGate {
     @Synchronized
     fun waiting(): Boolean = !closed && !connected && !published
 
-    /** The bring-up ended; nothing is published after this (its Bonjour client is closed apart). */
+    /**
+     * The bring-up ended; nothing is published after this (its Bonjour client is closed apart, which
+     * unregisters a published service). True when a service was still published.
+     */
     @Synchronized
-    fun close() {
+    fun close(): Boolean {
+        if (closed) return false
         closed = true
+        val wasPublished = published
+        published = false
+        return wasPublished
+    }
+
+    companion object {
+        /**
+         * Whether the fallback may publish: only when the CarPlay [hotspot] is the one network a
+         * published service would be announced on ([candidates]). On a dash also on home Wi-Fi,
+         * every fallback announced a receiver with that session's new deviceid there, and AirPlay
+         * clients (Music Assistant) added a new speaker each time. Fails closed: an unknown hotspot,
+         * or a list without it (the interfaces couldn't be read), publishes nothing either.
+         */
+        fun fallbackAllowed(candidates: List<String>, hotspot: String?): Boolean =
+            hotspot != null && candidates == listOf(hotspot)
     }
 }

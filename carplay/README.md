@@ -151,8 +151,10 @@
 >   deviceid (the Wi-Fi Direct BSSID) every session, and AirPlay clients there (Music Assistant)
 >   kept adding a new speaker. The iPhone gets the address and port over iAP2; the service is
 >   published only if the iPhone hasn't connected 10 s after it first gets the Wi-Fi details, and
->   withdrawn as soon as it opens a connection. The session log says which happened, how long
->   the iPhone took, and on a fallback which networks it may have reached
+>   withdrawn as soon as it opens a connection. The fallback is skipped unless the hotspot is the
+>   only network the unit is on: on a dash also on home Wi-Fi, fallbacks in failed bring-ups still
+>   added a new speaker each time (Dec 2026). The session log says which happened, how long the
+>   iPhone took, and why a fallback was skipped
 > - Video colours converted in the app's own shader (GL_EXT_YUV_target) using the range and
 >   matrix the phone's stream declares, for GPUs that treat every decoded picture as BT.601 TV
 >   range (light-mode whites and pastels clipped); falls back to direct rendering without the

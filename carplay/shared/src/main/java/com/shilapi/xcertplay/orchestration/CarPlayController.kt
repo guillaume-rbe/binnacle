@@ -1997,12 +1997,24 @@ class CarPlayController(
         val timer = runCatching {
             airPlayAdvertSchedulerLazy.value.schedule(
                 Runnable {
-                    if (airPlayAdvert === advert && !isStaleWirelessRun(generation) && advert.fallbackDue()) {
+                    if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.waiting()) {
+                        return@Runnable
+                    }
+                    val networks = client.candidateInterfaces()
+                    if (!AirPlayAdvertGate.fallbackAllowed(networks, hotspotInterface)) {
+                        debugLog(
+                            "wireless AirPlay fallback skipped: no iPhone connection " +
+                                "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details, but it " +
+                                "would be announced beyond the hotspot (hotspot=${hotspotInterface ?: "unknown"} " +
+                                "networks=${networks.joinToString().ifEmpty { "unreadable" }})",
+                        )
+                        return@Runnable
+                    }
+                    if (advert.fallbackDue()) {
                         debugLog(
                             "wireless AirPlay advertised (fallback): no iPhone connection " +
                                 "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
-                                "hotspot=${hotspotInterface ?: "unknown"} candidate networks=" +
-                                client.candidateInterfaces().joinToString().ifEmpty { "none" },
+                                "hotspot=${hotspotInterface ?: "unknown"}, no other network",
                         )
                     }
                 },
@@ -2043,7 +2055,9 @@ class CarPlayController(
 
     /** Ends this bring-up's advertisement; the Bonjour client itself is closed by the caller. */
     private fun dropAirPlayAdvert() {
-        airPlayAdvert?.close()
+        if (airPlayAdvert?.close() == true) {
+            debugLog("wireless AirPlay advertisement withdrawn: the bring-up ended")
+        }
         airPlayAdvert = null
         airPlayAdvertTimer?.cancel(false)
         airPlayAdvertTimer = null

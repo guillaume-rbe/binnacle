@@ -78,6 +78,32 @@ class AirPlayAdvertGateTest {
     }
 
     @Test
+    fun closingReportsAServiceStillPublished() {
+        val gate = gate()
+        assertTrue(gate.detailsSent(0))
+        assertTrue(gate.fallbackDue())
+        assertTrue(gate.close())
+        assertFalse(gate.close())
+    }
+
+    @Test
+    fun closingWithNothingPublishedReportsNothing() {
+        assertFalse(gate().close())
+    }
+
+    @Test
+    fun theFallbackIsOnlyAllowedWhenTheHotspotIsTheOnlyNetwork() {
+        assertTrue(AirPlayAdvertGate.fallbackAllowed(listOf("p2p-wlan0-0"), "p2p-wlan0-0"))
+        // also on home Wi-Fi: it would be announced there with a new deviceid
+        assertFalse(AirPlayAdvertGate.fallbackAllowed(listOf("wlan0", "p2p-wlan0-0"), "p2p-wlan0-0"))
+        assertFalse(AirPlayAdvertGate.fallbackAllowed(listOf("p2p-wlan0-0", "rmnet0"), "p2p-wlan0-0"))
+        // fails closed: interfaces unreadable, hotspot missing from them, or hotspot unknown
+        assertFalse(AirPlayAdvertGate.fallbackAllowed(emptyList(), "p2p-wlan0-0"))
+        assertFalse(AirPlayAdvertGate.fallbackAllowed(listOf("wlan0"), "p2p-wlan0-0"))
+        assertFalse(AirPlayAdvertGate.fallbackAllowed(listOf("p2p-wlan0-0"), null))
+    }
+
+    @Test
     fun noServiceYetMeansNoPublish() {
         val gate = AirPlayAdvertGate()
         assertTrue(gate.detailsSent(0))
