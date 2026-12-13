@@ -171,14 +171,23 @@ final class SwipeCard {
         host.invalidate();
     }
 
-    /** Resumes CarPlay's playback (DashActivity: a media key to the iPhone). */
+    /** CarPlay for a tap on the card (DashActivity: media keys to the iPhone, CarPlay in the centre). */
     interface Player {
-        /** CarPlay would take a play key now (its session is up). */
+        /** CarPlay would take a media key now (its session is up). */
         boolean canPlay();
+        /**
+         * A tap may play paused music again: this dash paused it lately and the car's Bluetooth
+         * audio is there (drawing: as last seen, no fresh look).
+         */
+        boolean resumable(boolean playing, boolean drawing);
         void play();
+        void pause();
+        /** CarPlay is connected and could be brought up in the centre (it isn't on screen). */
+        boolean canOpen();
+        void open();
     }
 
-    /** Plays paused music again: a tap on the paused Now playing page. */
+    /** CarPlay for taps: Now playing pauses or plays, Navigation brings CarPlay up (MediaTap). */
     private Player player;
 
     void setPlayer(Player p) { player = p; }
@@ -446,11 +455,8 @@ final class SwipeCard {
                 if (Math.abs(x - swipeX) > SWIPE_MIN && Math.abs(x - swipeX) > Math.abs(y - swipeY)) {
                     int next = step(shownPage, x < swipeX ? 1 : -1, otherPage());   // the pages loop round
                     setPinned(next, touchMulti);                    // kept for this layout
-                } else if (Math.hypot(x - swipeX, y - swipeY) <= SWIPE_MIN / 2 && shownPage == PAGE_MEDIA
-                        && playable() && !cardMoving) {
-                    // a tap on paused music plays it again (owner, 4 Dec)
-                    host.playSoundEffect(android.view.SoundEffectConstants.CLICK);
-                    player.play();
+                } else if (Math.hypot(x - swipeX, y - swipeY) <= SWIPE_MIN / 2 && !cardMoving) {
+                    tap();
                 }
                 swipeX = Float.NaN;
                 return true;
@@ -606,17 +612,38 @@ final class SwipeCard {
     }
 
     /**
-     * The music is paused and a tap can play it: the iPhone takes media controls (its media
-     * remote is up) and CarPlay's session takes keys. Otherwise the page is grey with no button.
+     * A tap on the page showing (owner, 13 Dec): Now playing pauses playing music and plays paused
+     * music again only when this dash paused it; Navigation brings up CarPlay in the centre (MediaTap).
+     */
+    private void tap() {
+        if (player == null) return;
+        int action = MediaTap.NONE;
+        NowPlaying np = nowPlaying;
+        if (shownPage == PAGE_MEDIA && np != null) {
+            action = MediaTap.onMedia(np.playing, np.controls, player.canPlay(), player.resumable(np.playing, false));
+        } else if (shownPage == PAGE_NAV && route != null) {
+            action = MediaTap.onNavigation(player.canOpen());
+        }
+        if (action == MediaTap.NONE) return;
+        host.playSoundEffect(android.view.SoundEffectConstants.CLICK);
+        if (action == MediaTap.PAUSE) player.pause();
+        else if (action == MediaTap.PLAY) player.play();
+        else player.open();
+    }
+
+    /**
+     * The music is paused and a tap plays it again: the iPhone takes media controls (its media
+     * remote is up), CarPlay's session takes keys and this dash paused it with the car listening.
+     * Otherwise the paused page is grey with no button.
      */
     private boolean playable() {
         NowPlaying np = nowPlaying;
-        return np != null && !np.playing && np.controls && player != null && player.canPlay();
+        return np != null && !np.playing && np.controls && player != null && player.canPlay() && player.resumable(false, true);
     }
 
     // Now playing page layout (design px): a big cover, then title and artist (owner, 5 Nov: no
-    // progress bar or buttons, the cover gets the room). Paused (owner, 4 Dec): the cover in grey
-    // under a play button, the words dimmed; a tap plays it again
+    // progress bar or buttons, the cover gets the room). Paused (owner, 4 Dec): the cover in grey,
+    // the words dimmed, under a play button only when a tap plays it again (MediaTap, owner 13 Dec)
     private static final float ART = 224, ART_TOP = CARD_TOP + 16, NP_TITLE_Y = CARD_TOP + 270,
             NP_ARTIST_Y = CARD_TOP + 296;
     private final Paint npTitle = Style.text(Style.BODY_BOLD, 21, Style.FG, Paint.Align.CENTER);
