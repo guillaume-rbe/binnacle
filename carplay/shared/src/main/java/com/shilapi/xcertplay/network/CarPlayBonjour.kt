@@ -265,17 +265,23 @@ class CarPlayBonjour(
     }
 
     /**
-     * For the log: the up, multicast, non-loopback interfaces with an IPv4 address, i.e. the
-     * candidate networks NSD announces a published service on (the hotspot's among them).
+     * The networks NSD may announce a published service on, the hotspot's among them: up, multicast,
+     * non-loopback interfaces with an IPv4 or a routable IPv6 address, plus a Wi-Fi station
+     * (`wlan*`) with any address (it has its IPv6 link-local address before DHCP gives it IPv4). An
+     * idle interface with only link-local IPv6 (the P2P device `p2p0`) has no one to announce to.
+     * The [hotspot] itself counts with any address (a manual hotspot may have only link-local IPv6).
+     * Null when they can't be read.
      */
-    fun candidateInterfaces(): List<String> = runCatching {
+    fun candidateInterfaces(hotspot: String?): List<String>? = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { network ->
-                network.isUp && !network.isLoopback && network.supportsMulticast() &&
-                    network.inetAddresses.toList().any { it is Inet4Address }
+                val addresses = network.inetAddresses.toList().filter { !it.isLoopbackAddress }
+                network.isUp && !network.isLoopback && network.supportsMulticast() && addresses.isNotEmpty() &&
+                    (network.name == hotspot || network.name.startsWith("wlan") ||
+                        addresses.any { it is Inet4Address || !it.isLinkLocalAddress })
             }
             .map { it.name }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
 
     /** Withdraws the AirPlay service. True when it was published. */
     override fun withdraw(): Boolean {

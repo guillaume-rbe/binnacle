@@ -1994,19 +1994,48 @@ class CarPlayController(
     ) {
         if (airPlayAdvert !== advert || isStaleWirelessRun(generation)) return
         if (!advert.detailsSent(System.nanoTime())) return
+        val armedAt = System.nanoTime()
+        var lastBlocked: String? = null
+        val check = check@{
+            if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.watching()) {
+                return@check
+            }
+            val blocked = AirPlayAdvertGate.blockedReason(client.candidateInterfaces(hotspotInterface), hotspotInterface)
+            if (advert.isPublished()) {
+                if (blocked != null && advert.retract()) {
+                    debugLog("wireless AirPlay advertisement withdrawn: $blocked; not published again")
+                    if (airPlayAdvert === advert) airPlayAdvertTimer?.cancel(false)
+                }
+                return@check
+            }
+            if (blocked != null) {
+                if (blocked != lastBlocked) {
+                    val after = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - armedAt)
+                    debugLog(
+                        "wireless AirPlay fallback held back: $blocked (no iPhone connection " +
+                            "$after s after the Wi-Fi details; it would be announced beyond the hotspot)",
+                    )
+                }
+                lastBlocked = blocked
+                return@check
+            }
+            if (advert.fallbackDue()) {
+                debugLog(
+                    "wireless AirPlay advertised (fallback): no iPhone connection " +
+                        "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
+                        "hotspot=$hotspotInterface is the only network",
+                )
+            }
+        }
         val timer = runCatching {
-            airPlayAdvertSchedulerLazy.value.schedule(
-                Runnable {
-                    if (airPlayAdvert === advert && !isStaleWirelessRun(generation) && advert.fallbackDue()) {
-                        debugLog(
-                            "wireless AirPlay advertised (fallback): no iPhone connection " +
-                                "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
-                                "hotspot=${hotspotInterface ?: "unknown"} candidate networks=" +
-                                client.candidateInterfaces().joinToString().ifEmpty { "none" },
-                        )
-                    }
-                },
+            // first at the fallback time, then every second while it could publish or is
+            // published: the networks change during a bring-up (home Wi-Fi drops for the hotspot,
+            // or joins while a failing bring-up retries)
+            airPlayAdvertSchedulerLazy.value.scheduleWithFixedDelay(
+                // a throw would silently end the periodic task
+                { runCatching { check() } },
                 AIRPLAY_ADVERT_FALLBACK_MILLIS,
+                AIRPLAY_ADVERT_RECHECK_MILLIS,
                 TimeUnit.MILLISECONDS,
             )
         }.getOrNull() ?: return
@@ -2043,7 +2072,9 @@ class CarPlayController(
 
     /** Ends this bring-up's advertisement; the Bonjour client itself is closed by the caller. */
     private fun dropAirPlayAdvert() {
-        airPlayAdvert?.close()
+        if (airPlayAdvert?.close() == true) {
+            debugLog("wireless AirPlay advertisement withdrawing: the bring-up ended")
+        }
         airPlayAdvert = null
         airPlayAdvertTimer?.cancel(false)
         airPlayAdvertTimer = null
@@ -2366,6 +2397,9 @@ class CarPlayController(
         private const val CONTROL_BRING_UP_TIMEOUT_MILLIS = 5 * 60_000L
         /** How long after the iPhone first gets the Wi-Fi details the AirPlay service waits to publish. */
         private const val AIRPLAY_ADVERT_FALLBACK_MILLIS = 10_000L
+
+        /** How often the networks are checked again while the fallback could publish or is published. */
+        private const val AIRPLAY_ADVERT_RECHECK_MILLIS = 1_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L
         private const val PERMISSION_POLL_TIMEOUT_MILLIS = 120_000L
         private const val DEVICE_AVAILABILITY_POLL_INTERVAL_MILLIS = 2_000L

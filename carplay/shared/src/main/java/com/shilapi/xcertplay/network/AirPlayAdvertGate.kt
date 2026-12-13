@@ -24,6 +24,7 @@ class AirPlayAdvertGate {
     private var detailsAtNanos: Long? = null
     private var connected = false
     private var published = false
+    private var retracted = false
     private var closed = false
 
     /** The bring-up's Bonjour client, once it exists. */
@@ -40,11 +41,11 @@ class AirPlayAdvertGate {
         return true
     }
 
-    /** The fallback timer ran out. True when this published the service. */
+    /** The fallback timer ran out (and the networks allow it). True when this published the service. */
     @Synchronized
     fun fallbackDue(): Boolean {
         val current = service ?: return false
-        if (closed || connected || published) return false
+        if (closed || connected || published || retracted) return false
         if (!current.advertise()) return false
         published = true
         return true
@@ -64,9 +65,54 @@ class AirPlayAdvertGate {
     @Synchronized
     fun waiting(): Boolean = !closed && !connected && !published
 
-    /** The bring-up ended; nothing is published after this (its Bonjour client is closed apart). */
+    /** The service is published now. */
     @Synchronized
-    fun close() {
+    fun isPublished(): Boolean = published
+
+    /** The fallback may still publish, or is published: worth watching the networks for. */
+    @Synchronized
+    fun watching(): Boolean = !closed && !connected && !retracted
+
+    /**
+     * The networks stopped allowing a published service (the unit joined another one): withdraw it,
+     * and publish nothing more in this bring-up. True when it was published.
+     */
+    @Synchronized
+    fun retract(): Boolean {
+        if (closed || connected || !published) return false
+        published = false
+        retracted = true
+        service?.withdraw()
+        return true
+    }
+
+    /**
+     * The bring-up ended; nothing is published after this (its Bonjour client is closed apart, which
+     * unregisters a published service). True when a service was still published.
+     */
+    @Synchronized
+    fun close(): Boolean {
+        if (closed) return false
         closed = true
+        val wasPublished = published
+        published = false
+        return wasPublished
+    }
+
+    companion object {
+        /**
+         * Why the fallback may not publish now, or null when it may: only when the CarPlay [hotspot]
+         * is the one network a published service would be announced on ([candidates], null when
+         * they couldn't be read). On a dash also on home Wi-Fi, every fallback announced a receiver
+         * with that session's new deviceid there, and AirPlay clients (Music Assistant) added a new
+         * speaker each time. Fails closed.
+         */
+        fun blockedReason(candidates: List<String>?, hotspot: String?): String? = when {
+            hotspot == null -> "hotspot interface unknown"
+            candidates == null -> "networks unreadable"
+            hotspot !in candidates -> "hotspot $hotspot not among the networks (${candidates.joinToString().ifEmpty { "none" }})"
+            candidates.size > 1 -> "also on ${candidates.filter { it != hotspot }.joinToString()}"
+            else -> null
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.shilapi.xcertplay.network
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,49 @@ class AirPlayAdvertGateTest {
         assertFalse(gate.fallbackDue())
         assertNull(gate.connected(1))
         assertEquals(0, service.advertiseCalls)
+    }
+
+    @Test
+    fun closingReportsAServiceStillPublished() {
+        val gate = gate()
+        assertTrue(gate.detailsSent(0))
+        assertTrue(gate.fallbackDue())
+        assertTrue(gate.close())
+        assertFalse(gate.close())
+    }
+
+    @Test
+    fun closingWithNothingPublishedReportsNothing() {
+        assertFalse(gate().close())
+    }
+
+    @Test
+    fun theFallbackIsOnlyAllowedWhenTheHotspotIsTheOnlyNetwork() {
+        assertNull(AirPlayAdvertGate.blockedReason(listOf("p2p-wlan0-0"), "p2p-wlan0-0"))
+        // also on home Wi-Fi: it would be announced there with a new deviceid
+        assertEquals("also on wlan0", AirPlayAdvertGate.blockedReason(listOf("wlan0", "p2p-wlan0-0"), "p2p-wlan0-0"))
+        assertNotNull(AirPlayAdvertGate.blockedReason(listOf("p2p-wlan0-0", "rmnet0"), "p2p-wlan0-0"))
+        // fails closed: interfaces unreadable, hotspot missing from them, or hotspot unknown
+        assertEquals("networks unreadable", AirPlayAdvertGate.blockedReason(null, "p2p-wlan0-0"))
+        assertNotNull(AirPlayAdvertGate.blockedReason(emptyList(), "p2p-wlan0-0"))
+        assertNotNull(AirPlayAdvertGate.blockedReason(listOf("wlan0"), "p2p-wlan0-0"))
+        assertEquals("hotspot interface unknown", AirPlayAdvertGate.blockedReason(listOf("p2p-wlan0-0"), null))
+    }
+
+    @Test
+    fun aRetractedServiceIsWithdrawnAndNeverPublishedAgain() {
+        val service = FakeService()
+        val gate = gate(service)
+        assertTrue(gate.detailsSent(0))
+        assertFalse(gate.retract())
+        assertTrue(gate.fallbackDue())
+        assertTrue(gate.isPublished())
+        assertTrue(gate.retract())
+        assertFalse(service.published)
+        assertFalse(gate.watching())
+        assertFalse(gate.fallbackDue())
+        assertEquals(1, service.advertiseCalls)
+        assertEquals(AirPlayAdvertGate.Settled(withdrawn = false, afterMillis = 5), gate.connected(5_000_000))
     }
 
     @Test
