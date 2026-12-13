@@ -612,16 +612,15 @@ final class SwipeCard {
     }
 
     /**
-     * A tap on the page showing (owner, 13 Dec): Now playing pauses playing music, plays paused
-     * music again only when this dash paused it, otherwise brings up CarPlay; Navigation brings
-     * up CarPlay in the centre (MediaTap).
+     * A tap on the page showing (owner, 13 Dec): Now playing pauses playing music and plays paused
+     * music again only when this dash paused it; Navigation brings up CarPlay in the centre (MediaTap).
      */
     private void tap() {
         if (player == null) return;
         int action = MediaTap.NONE;
         NowPlaying np = nowPlaying;
         if (shownPage == PAGE_MEDIA && np != null) {
-            action = MediaTap.onMedia(np.playing, np.controls, player.canPlay(), player.resumable(np.playing, false), player.canOpen());
+            action = MediaTap.onMedia(np.playing, np.controls, player.canPlay(), player.resumable(np.playing, false));
         } else if (shownPage == PAGE_NAV && route != null) {
             action = MediaTap.onNavigation(player.canOpen());
         }

@@ -10,15 +10,12 @@ public class MediaTapTest {
     }
 
     public static void main(String[] args) {
-        check("playing: pause", MediaTap.onMedia(true, true, true, false, true) == MediaTap.PAUSE);
-        check("playing while CarPlay is on screen: pause", MediaTap.onMedia(true, true, true, false, false) == MediaTap.PAUSE);
-        check("paused here: play", MediaTap.onMedia(false, true, true, true, true) == MediaTap.PLAY);
-        check("paused elsewhere (the car's own music): CarPlay, not play",
-                MediaTap.onMedia(false, true, true, false, true) == MediaTap.OPEN);
-        check("paused elsewhere, CarPlay already on screen: nothing",
-                MediaTap.onMedia(false, true, true, false, false) == MediaTap.NONE);
-        check("no media controls: CarPlay", MediaTap.onMedia(true, false, true, false, true) == MediaTap.OPEN);
-        check("session not streaming: nothing", MediaTap.onMedia(true, true, false, false, false) == MediaTap.NONE);
+        check("playing: pause", MediaTap.onMedia(true, true, true, false) == MediaTap.PAUSE);
+        check("paused here: play", MediaTap.onMedia(false, true, true, true) == MediaTap.PLAY);
+        check("paused elsewhere (the car's own music): nothing, not play",
+                MediaTap.onMedia(false, true, true, false) == MediaTap.NONE);
+        check("no media controls: nothing", MediaTap.onMedia(true, false, true, false) == MediaTap.NONE);
+        check("session not streaming: nothing", MediaTap.onMedia(true, true, false, false) == MediaTap.NONE);
         check("navigation: CarPlay", MediaTap.onNavigation(true) == MediaTap.OPEN);
         check("navigation, CarPlay on screen or not connected: nothing", MediaTap.onNavigation(false) == MediaTap.NONE);
 

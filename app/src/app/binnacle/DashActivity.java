@@ -340,8 +340,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * wheel's media buttons use while CarPlay is on screen; no new call to xcertplay), also from
      * the left card while CarPlay is behind the dial. Play only after this dash's own pause with
      * the car's Bluetooth audio there: a pause from elsewhere may be the car switching to its own
-     * music, which never hears CarPlay's again. Navigation, or paused music a tap won't play:
-     * CarPlay in the centre, as a tapped phone notification brings it up.
+     * music, which never hears CarPlay's again. Navigation: CarPlay in the centre, as a tapped
+     * phone notification brings it up.
      */
     private final SwipeCard.Player cardCarPlay = new SwipeCard.Player() {
         @Override public boolean canPlay() {
