@@ -269,14 +269,16 @@ class CarPlayBonjour(
      * non-loopback interfaces with an IPv4 or a routable IPv6 address, plus a Wi-Fi station
      * (`wlan*`) with any address (it has its IPv6 link-local address before DHCP gives it IPv4). An
      * idle interface with only link-local IPv6 (the P2P device `p2p0`) has no one to announce to.
+     * The [hotspot] itself counts with any address (a manual hotspot may have only link-local IPv6).
      * Null when they can't be read.
      */
-    fun candidateInterfaces(): List<String>? = runCatching {
+    fun candidateInterfaces(hotspot: String?): List<String>? = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { network ->
                 val addresses = network.inetAddresses.toList().filter { !it.isLoopbackAddress }
                 network.isUp && !network.isLoopback && network.supportsMulticast() && addresses.isNotEmpty() &&
-                    (network.name.startsWith("wlan") || addresses.any { it is Inet4Address || !it.isLinkLocalAddress })
+                    (network.name == hotspot || network.name.startsWith("wlan") ||
+                        addresses.any { it is Inet4Address || !it.isLinkLocalAddress })
             }
             .map { it.name }
     }.getOrNull()

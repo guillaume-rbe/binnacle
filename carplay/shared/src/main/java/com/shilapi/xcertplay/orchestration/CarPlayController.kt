@@ -2000,7 +2000,7 @@ class CarPlayController(
             if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.watching()) {
                 return@check
             }
-            val blocked = AirPlayAdvertGate.blockedReason(client.candidateInterfaces(), hotspotInterface)
+            val blocked = AirPlayAdvertGate.blockedReason(client.candidateInterfaces(hotspotInterface), hotspotInterface)
             if (advert.isPublished()) {
                 if (blocked != null && advert.retract()) {
                     debugLog("wireless AirPlay advertisement withdrawn: $blocked; not published again")
