@@ -16,8 +16,14 @@ internal class CarPlayConnection(
     /** The iPhone's call id; a call dialled on the car gets it once the iPhone reports the call. */
     var callUuid: String,
     private val control: () -> CarPlayTelecom.CallControl?,
+    /** An incoming call (Telecom's incoming connection): it never goes into dialling. */
+    incoming: Boolean = false,
 ) : Connection() {
     private var ended = false
+    /** The call is incoming or rang on the car: it never goes (back) to dialling. */
+    private var rang = incoming
+    /** The car answered: a late ringing report from the phone mustn't take Telecom back to ringing. */
+    private var answered = false
 
     /** The car hung up; a car-dialled call the iPhone only reports later is dropped again then. */
     @Volatile
@@ -40,12 +46,28 @@ internal class CarPlayConnection(
             setCallerDisplayName(state.displayName, TelecomManager.PRESENTATION_ALLOWED)
         }
         when (state.status) {
-            CarPlayCallState.STATUS_RINGING -> setRinging()
-            CarPlayCallState.STATUS_SENDING, CarPlayCallState.STATUS_CONNECTING -> setDialing()
-            CarPlayCallState.STATUS_ACTIVE -> setActive()
+            // Only before the car answers or the call goes further: setRinging() again would take
+            // Telecom's answered call back to ringing, and ringing -> active sets off the screen-off.
+            CarPlayCallState.STATUS_RINGING -> if (!answered && this.state <= STATE_RINGING) {
+                rang = true
+                setRinging()
+            }
+            // An answered call is briefly "connecting" on the iPhone. Telecom must not see it as
+            // dialling: this firmware's Telecom (Unisoc InCallScreenOffControllerEx) turns the
+            // screen off 5 s after a call goes active from dialling, ringing or held, but not
+            // from answered (owner's car, 19 Dec: the screen went dark 5 s into an answered call).
+            CarPlayCallState.STATUS_SENDING, CarPlayCallState.STATUS_CONNECTING -> if (!rang) setDialing()
+            CarPlayCallState.STATUS_ACTIVE -> {
+                val wasActive = this.state == STATE_ACTIVE
+                setActive()
+                if (!wasActive) CallScreenWake.callWentActive()
+            }
             CarPlayCallState.STATUS_HELD -> setOnHold()
         }
     }
+
+    /** The call is still up on the car (not ended). */
+    val isUp: Boolean get() = !ended
 
     /** The call ended on the phone side. */
     fun endFromPhone() {
@@ -56,6 +78,7 @@ internal class CarPlayConnection(
     }
 
     override fun onAnswer() {
+        answered = true
         CarPlayTelecom.logLine("carplay calls: answer from car")
         if (!CarPlayTelecom.keyReaches(callUuid, answer = true)) {
             CarPlayTelecom.logLine("carplay calls: call already connected; answer not sent (it would hang up)")

@@ -10,11 +10,11 @@ import android.util.Log;
 /**
  * CarPlay auto-connect (Apps → Display, off by default; issue #90): when the dash starts
  * and when the screen comes back on after the car slept, CarPlay is started the same way the dock's
- * CarPlay button starts it, but behind the dash. It waits for someone at the car first (a door, not the boot or frunk,
- * opens, or Drive or Reverse: {@link CarState#someoneAtCar}; or the brake pedal wakes the car and speed data starts:
- * {@link BrakeWake}): the car also wakes by itself while
- * parked, and a wake with every door shut connected the owner's iPhone from inside the house
- * (3 Dec 2026). Nothing shows while it tries: someone else in the
+ * CarPlay button starts it, but behind the dash. It waits for the brake pedal first (it wakes the car and speed data starts: {@link BrakeWake}):
+ * the car also wakes by itself while parked, and such a wake connected the owner's iPhone from
+ * inside the house (3 Dec 2026). Only the brake counts (owner, 19 Dec): not a door, so a passenger
+ * getting in can't have the dash take the owner's iPhone, and not a gear, which comes after it.
+ * Nothing shows while it tries: someone else in the
  * car (no paired iPhone in range) sees no "Connecting" window and no "couldn't connect". If the
  * iPhone connects, CarPlay either stays in the background (music, calls, Now playing) or comes up in
  * the centre window, as chosen. If it hasn't connected within WINDOW_MS, or xcertplay gives up
@@ -56,9 +56,8 @@ final class CarPlayAuto {
     private static boolean pending;
     private static long waitingSince;
     /**
-     * A door opened, the brake woke the car or it was in Drive/Reverse since the car last slept. Kept by DashApp
-     * for the whole process (seeCar, carSleeps), so a door opened while the dash is stopped (screen
-     * still off, or another app in front) still counts.
+     * The brake woke the car since it last slept. Kept by DashApp for the whole process (seeCar,
+     * carSleeps), so a brake seen while the dash screen is closed (another app in front) still counts.
      */
     private static boolean someoneIn;
     /** waitingSince was reset when someone was first seen at the car (the Bluetooth wait counts from then). */
@@ -117,7 +116,7 @@ final class CarPlayAuto {
         handler.removeCallbacksAndMessages(null);
     }
 
-    /** Live car data (DashApp: every gear or doors message, and a run of speed messages; not the demo feed). */
+    /** Live car data (DashApp: a run of speed messages, BrakeWake; not the demo feed). */
     static void seeCar(boolean atCar) {
         if (atCar) someoneIn = true;
     }
@@ -130,7 +129,7 @@ final class CarPlayAuto {
 
     private void request(String why) {
         if (OFF.equals(mode(prefs))) return;
-        Log.i(TAG, "CarPlay auto-connect: " + why + (someoneIn ? "" : "; waiting for the brake, a door or a gear"));
+        Log.i(TAG, "CarPlay auto-connect: " + why + (someoneIn ? "" : "; waiting for the brake"));
         pending = true;
         counted = someoneIn;
         waitingSince = SystemClock.uptimeMillis();

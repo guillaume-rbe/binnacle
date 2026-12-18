@@ -24,8 +24,9 @@ import com.shilapi.xcertplay.media.BluetoothCallRoute
  * The account must be enabled once (Settings > Calling accounts, or
  * `adb shell telecom set-phone-account-enabled <component> carplay 0`); until then nothing is
  * mirrored and calls fall back to a plain Bluetooth audio link. A call is mirrored only when a car
- * is connected as hands-free as it starts: with nowhere to route it but the speaker, this unit's
- * Telecom turns the screen off 5 s after the call goes active (9 Dec).
+ * is connected as hands-free as it starts: with nowhere to route it but the speaker, the car gets
+ * nothing from it (9 Dec). This unit's Telecom also turns the screen off 5 s after a call goes
+ * active, whatever the route ([CallScreenWake], 19 Dec).
  */
 internal object CarPlayTelecom {
     interface CallControl {
@@ -63,6 +64,7 @@ internal object CarPlayTelecom {
         appContext = context.applicationContext
         this.control = control
         this.log = log
+        CallScreenWake.attach(context)
         try {
             telecom()?.registerPhoneAccount(
                 PhoneAccount.builder(handle(context), "CarPlay")
@@ -132,7 +134,12 @@ internal object CarPlayTelecom {
         if (this.control !== control) return
         endAll()
         this.control = null
+        CallScreenWake.detach()
     }
+
+    /** A mirrored call is up in Telecom (active, held or otherwise not ended). */
+    @Synchronized
+    fun hasCall(): Boolean = connections.values.any { it.isUp }
 
     /** The calling account is enabled: calls that start with a hands-free car connected are mirrored into Telecom. */
     @Synchronized
@@ -187,10 +194,9 @@ internal object CarPlayTelecom {
         }
         if (state.callUuid in requested || state.callUuid in refused || !enabled()) return
         // Without a car on this unit's hands-free link a Telecom call gives the car nothing (no call
-        // screen, no audio link), and this firmware's Telecom turns the screen off 5 s after such a
-        // speaker-only call goes active (InCallScreenOffControllerEx); parked, the dash then ends
-        // CarPlay and the screen stays dark until the car sleeps (owner's car, 9 Dec: the Tesla was
-        // on the iPhone's own Bluetooth). Refused for the whole call, like a call Telecom turned
+        // screen, no audio link), only this firmware's screen-off 5 s after the call goes active
+        // (InCallScreenOffControllerEx, [CallScreenWake]; owner's car, 9 Dec: the Tesla was on the
+        // iPhone's own Bluetooth). Refused for the whole call, like a call Telecom turned
         // down, and so is any call that comes in while one like it is still on: a car that connects
         // meanwhile doesn't get a late Telecom call opening a link the other call isn't on. (Such a
         // call stays on the head unit's own audio: the route only starts as a call begins.)
@@ -273,7 +279,7 @@ internal object CarPlayTelecom {
             log("carplay calls: call $callUuid already ended")
             return Connection.createFailedConnection(DisconnectCause(DisconnectCause.REMOTE))
         }
-        return CarPlayConnection(state.callUuid, ::controlFor).also {
+        return CarPlayConnection(state.callUuid, ::controlFor, incoming = !outgoing).also {
             // Telecom puts a new outgoing call into DIALING after this returns, overriding an
             // ACTIVE set here (2 Nov: the car then kept it as dialling and its keypad stayed
             // off). Start it dialling and apply the real state once Telecom has it.

@@ -236,6 +236,9 @@ final class StartupVolume {
                 budget.reset();
                 // the car sleeping: the CAN app mutes music on purpose, so leave it until the next wake
                 if (android.content.Intent.ACTION_SCREEN_OFF.equals(i.getAction())) return;
+                // CarPlay turning the screen back on mid-call (the firmware's Telecom turned it
+                // off) is not the car waking: leave the music level alone
+                if (inCall(c)) return;
                 main.postDelayed(apply, SETTLE_MS);       // after the CAN app's own wake-up changes
             }
         }, screen);
@@ -256,6 +259,17 @@ final class StartupVolume {
      * Music at 0 or muted. Within the watch only this is put back: a level turned down by hand
      * stays, and so does a 0 set by hand after the minute is up.
      */
+    /**
+     * A phone call holds the audio mode (CarPlay calls use communication mode). Read only: this
+     * class is the one place the dash may use AudioManager (check_readonly.sh).
+     */
+    static boolean inCall(Context context) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return false;
+        int mode = audio.getMode();
+        return mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL;
+    }
+
     private static boolean silent(AudioManager audio) {
         return audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
                 || (android.os.Build.VERSION.SDK_INT >= 23 && audio.isStreamMute(AudioManager.STREAM_MUSIC));

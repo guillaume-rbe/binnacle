@@ -29,7 +29,7 @@ Items marked *(root)* need root once, from `su` or `adb root`; see [Root](#root)
 - **Parking sensors you can read:** coloured arcs around the car, a STOP sign when you're close, and a sensor card that stays up while the camera is on.
 - **Forward camera in the dash,** with a smooth picture.
 - **Autopilot attention warning:** a red LED bar that pulses out from the centre, with a soft blue glow round the window.
-- **Wireless CarPlay on your terms** *(root)*: starts when you tap CarPlay, shows in the centre; tap again to hide it (it keeps playing), hold for full screen. While CarPlay is in the centre, a media card shows what's playing. Optional auto-connect (Apps → Display → CarPlay auto-connect, off by default) when you get in: it waits for the brake pedal to wake the car (or a door to open), so the car waking by itself in the garage doesn't grab your phone.
+- **Wireless CarPlay on your terms** *(root)*: starts when you tap CarPlay, shows in the centre; tap again to hide it (it keeps playing), hold for full screen. While CarPlay is in the centre, a media card shows what's playing. Optional auto-connect (Apps → Display → CarPlay auto-connect, off by default) when you get in: it waits for the brake pedal to wake the car (not a door, so a passenger getting in doesn't lose their phone to it), so the car waking by itself in the garage doesn't grab your phone.
 - **Light, dark or Auto theme:** Auto follows the car's screen brightness, so it goes dark at night.
 - **Steering-wheel control.**
 - **Media and phone control from the Tesla screen.** *(root)*
