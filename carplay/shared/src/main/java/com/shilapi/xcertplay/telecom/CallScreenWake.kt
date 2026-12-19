@@ -25,6 +25,8 @@ import android.os.SystemClock
 internal object CallScreenWake {
     /** Telecom's own delay is 5 s; the screen-off broadcast follows within about half a second. */
     private const val WINDOW_MILLIS = 8_000L
+    /** Telecom's screen-off comes 5 s after its state change: an earlier screen-off is something else (the car sleeping). */
+    private const val EARLIEST_MILLIS = 4_000L
     private const val HOLD_MILLIS = 1_000L
 
     @Volatile
@@ -61,7 +63,10 @@ internal object CallScreenWake {
         activeAt = 0L
     }
 
-    /** A mirrored call just went active in Telecom: its screen-off, if any, comes 5 s from now. */
+    /**
+     * A mirrored call just went active in Telecom (or a waiting call ended beside another): the
+     * firmware's screen-off, if this change sets it off, comes 5 s from now.
+     */
     fun callWentActive() {
         activeAt = SystemClock.elapsedRealtime()
         try {
@@ -75,7 +80,7 @@ internal object CallScreenWake {
 
     private fun onScreenOff() {
         val since = SystemClock.elapsedRealtime() - activeAt
-        if (activeAt == 0L || since > WINDOW_MILLIS || !CarPlayTelecom.hasCall()) return
+        if (activeAt == 0L || since < EARLIEST_MILLIS || since > WINDOW_MILLIS || !CarPlayTelecom.hasCall()) return
         activeAt = 0L
         val power = appContext?.getSystemService(PowerManager::class.java) ?: return
         try {

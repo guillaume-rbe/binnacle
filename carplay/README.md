@@ -55,8 +55,12 @@
 >   answer, hang-up and keypad buttons reach the iPhone as CarPlay telephony keys. A call is
 >   mirrored only if a car is connected as hands-free when it starts. Some head units' Telecom
 >   turns the screen off 5 s after a call goes active from dialling, ringing or held (Unisoc
->   `InCallScreenOffControllerEx`): calls answered on the car never go through dialling, so it
->   doesn't fire for them, and for other calls `CallScreenWake` turns the screen straight back on
+>   `InCallScreenOffControllerEx`), but not from answered or pulling. So calls answered on the car
+>   never go through dialling; dialled calls go dialling -> pulling -> active (the car's hands-free
+>   sees pulling as dialling); a call answered on the iPhone is answered in Telecom too
+>   (`acceptRingingCall`, with ANSWER_PHONE_CALLS), so it goes ringing -> answered -> active. For
+>   what is left (a call taken off hold, a waiting call answered on the iPhone, no permission)
+>   `CallScreenWake` turns the screen straight back on
 > - Siri's voice goes to the car too: while the car plays the head unit's music over Bluetooth,
 >   Siri and other non-call microphone streams keep Android's normal audio mode (communication
 >   mode would move the voice to the head unit's own speaker)

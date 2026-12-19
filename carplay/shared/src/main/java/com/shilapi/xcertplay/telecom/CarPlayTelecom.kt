@@ -137,6 +137,30 @@ internal object CarPlayTelecom {
         CallScreenWake.detach()
     }
 
+    /**
+     * Answer Telecom's ringing call, for a call the iPhone already answered: Telecom then takes it
+     * ringing -> answered -> active, which this firmware doesn't turn the screen off for
+     * ([CallScreenWake]). Needs ANSWER_PHONE_CALLS (the same permission group as CALL_PHONE);
+     * false without it, or while another call is up: our calls can't be held in Telecom, so
+     * answering a waiting call there would hang up the other one.
+     */
+    internal fun answerRinging(ringing: CarPlayConnection): Boolean {
+        val context = appContext ?: return false
+        if (context.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) return false
+        synchronized(this) {
+            if (connections.values.any { it !== ringing && it.isUp }) return false
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            telecom()?.acceptRingingCall()
+            log("carplay calls: answered on the iPhone; answering it in Telecom too")
+            true
+        } catch (error: RuntimeException) {
+            log("carplay calls: could not answer in Telecom: ${error.message}")
+            false
+        }
+    }
+
     /** A mirrored call is up in Telecom (active, held or otherwise not ended). */
     @Synchronized
     fun hasCall(): Boolean = connections.values.any { it.isUp }
