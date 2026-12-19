@@ -173,21 +173,40 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * was still in the centre and started at once, before the car's Bluetooth was back (owner,
      * 5 Nov). So when the screen goes off while parked, CarPlay ends and the dash goes back to its own view; on
      * wake CarPlay waits for a tap on CarPlay (the owner's choice), unless CarPlay auto-connect is
-     * on (CarPlayAuto: it waits for the brake, a door or a gear, then the car's Bluetooth audio, then tries behind the dash).
+     * on (CarPlayAuto: it waits for the brake, then the car's Bluetooth audio, then tries behind the dash).
      */
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) { carplayAuto.onScreenOn(); return; }
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                if (app.wokeFromSleepDuringCall()) endForCarSleep();   // the car slept during a call
+                carplayAuto.onScreenOn();
+                return;
+            }
             carElsewhere.reset();   // a wake gives Android its own 30 s to bring the car back
             // the car sleeps only when parked: a screen time-out behind another app while driving
             // (Android's 10 min, the dash keeps its own screen on) must not end CarPlay, nor an
             // auto-connect attempt (it keeps its 90 s limit and its show-on-connect)
             if (app.car.moving() || app.car.speedKmh() >= 1) return;
-            carplayAuto.onScreenOff();   // CarPlay is ended just below
-            if (carplayMode != CARPLAY_OFF) showCarPlay(CARPLAY_OFF);
-            if (carplayLink.connected() && CarPlayLink.running(carplayLink.state())) carplayLink.disconnect();
+            // During a call this is the firmware's Telecom, not the car sleeping: it turns the
+            // screen off 5 s after a call goes active, and CarPlay turns it straight back on
+            // (CallScreenWake in carplay/). Ending CarPlay here dropped a call made in Park
+            // (owner's car, 9 Dec). Decided now, not after a delay: the unit can suspend within a
+            // second of the car's screen-off. If the car really slept, the next screen-on finds the
+            // screen was off too long and ends CarPlay then (DashApp.wokeFromSleepDuringCall).
+            if (StartupVolume.inCall(DashActivity.this)) {
+                android.util.Log.i("binnacle", "screen off in Park during a call: CarPlay kept");
+                return;
+            }
+            endForCarSleep();
         }
     };
+
+    /** The car sleeps: CarPlay ends and the dash goes back to its own view (CarPlay waits for a tap, or auto-connect). */
+    private void endForCarSleep() {
+        carplayAuto.onScreenOff();   // CarPlay is ended just below
+        if (carplayMode != CARPLAY_OFF) showCarPlay(CARPLAY_OFF);
+        if (carplayLink.connected() && CarPlayLink.running(carplayLink.state())) carplayLink.disconnect();
+    }
 
     @Override protected void onDestroy() {
         destroying = true;      // the unbind below is not xcertplay going away

@@ -53,8 +53,10 @@
 >   and echo cancelling; the dash-mic clean-up is skipped). With the "CarPlay" calling account
 >   enabled, calls are also mirrored into Android Telecom, so the car shows the caller and its
 >   answer, hang-up and keypad buttons reach the iPhone as CarPlay telephony keys. A call is
->   mirrored only if a car is connected as hands-free when it starts: some head units' Telecom
->   turns the screen off 5 s into a call it can't route anywhere but the speaker
+>   mirrored only if a car is connected as hands-free when it starts. Some head units' Telecom
+>   turns the screen off 5 s after a call goes active from dialling, ringing or held (Unisoc
+>   `InCallScreenOffControllerEx`): calls answered on the car never go through dialling, so it
+>   doesn't fire for them, and for other calls `CallScreenWake` turns the screen straight back on
 > - Siri's voice goes to the car too: while the car plays the head unit's music over Bluetooth,
 >   Siri and other non-call microphone streams keep Android's normal audio mode (communication
 >   mode would move the voice to the head unit's own speaker)

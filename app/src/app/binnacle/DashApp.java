@@ -137,13 +137,24 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         updatePhoneAlerts();
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car waking: catch a Home or permission change before the first Drive
-            @Override public void onReceive(android.content.Context c, android.content.Intent i) { stockCameraFallback(); updatePhoneAlerts(); }
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                wokeFromSleepDuringCall();   // a car sleep that came during a call counts now
+                stockCameraFallback();
+                updatePhoneAlerts();
+            }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car sleeping (screen off in Park): CarPlay auto-connect waits for someone at the car again.
             // Here, not in the dash screen, so it holds whether or not the dash exists then.
             @Override public void onReceive(android.content.Context c, android.content.Intent i) {
-                if (!car.moving() && car.speedKmh() < 1) { brakeWake.reset(); CarPlayAuto.carSleeps(); }
+                sleptInCall = false;
+                callScreenOffAt = 0;
+                if (!car.moving() && car.speedKmh() < 1) {
+                    // during a call this is the firmware's Telecom, not the car (see DashActivity):
+                    // decided at the next screen-on, by how long the screen stayed off
+                    if (StartupVolume.inCall(DashApp.this)) callScreenOffAt = android.os.SystemClock.elapsedRealtime();
+                    else { brakeWake.reset(); CarPlayAuto.carSleeps(); }
+                }
                 updatePhoneAlerts();   // phone notifications sleep with the screen
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
@@ -541,6 +552,32 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
 
     /** Speed data after a wake: the brake pedal woke the car (CarPlay auto-connect). Main thread only. */
     private final BrakeWake brakeWake = new BrakeWake();
+
+    /**
+     * A parked screen-off during a call is taken to be the firmware's Telecom (it turns the screen
+     * off 5 s after a call goes active; CarPlay turns it straight back on). If the screen instead
+     * stayed off longer than this, the car slept during the call: at that wake it counts as a
+     * car sleep after all (the brake latch resets and the dash ends the old CarPlay session), unless
+     * the call is still on.
+     */
+    static final long CALL_SCREEN_OFF_MS = 15_000;
+    /** elapsedRealtime of a parked screen-off during a call, 0 = none (main thread only). */
+    private long callScreenOffAt;
+    /** This wake follows a car sleep during a call; until the next screen-off. */
+    private boolean sleptInCall;
+
+    /** At screen-on (DashApp and the dash screen both ask, either first): did the car sleep during a call? */
+    boolean wokeFromSleepDuringCall() {
+        if (callScreenOffAt != 0
+                && android.os.SystemClock.elapsedRealtime() - callScreenOffAt > CALL_SCREEN_OFF_MS
+                && !StartupVolume.inCall(this)) {
+            brakeWake.reset();
+            CarPlayAuto.carSleeps();
+            sleptInCall = true;
+        }
+        callScreenOffAt = 0;
+        return sleptInCall;
+    }
     private final EfficiencyTracker efficiency = new EfficiencyTracker();
     /** Energy use since the dash started (fed on every code 10, whichever app is in front). */
     public EfficiencyTracker efficiency() { return efficiency; }
@@ -563,7 +600,6 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
                 }
             }
             if (code == 16) onFrontCam(car.frontCamRequest);
-            if ((code == 11 || code == 15) && !demo) CarPlayAuto.seeCar(car.someoneAtCar());   // someone at the car
             // real speed readings keep coming with the screen on: the brake woke the car (255, sent while
             // charging and for a moment at a wake, doesn't count)
             if (code == 10 && !demo && data.containsKey("carspeed") && !car.noSpeed
