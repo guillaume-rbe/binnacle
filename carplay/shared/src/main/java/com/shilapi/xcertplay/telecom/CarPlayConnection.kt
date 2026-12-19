@@ -123,7 +123,7 @@ internal class CarPlayConnection(
         if (answerAsked) {
             // Telecom passing back our own answer for a call the iPhone answered: never a key to send
             CarPlayTelecom.logLine("carplay calls: answered in Telecom")
-            if (state == STATE_RINGING) goActive()
+            if (state == STATE_RINGING && !endRequested) goActive()
             return
         }
         answered = true
@@ -157,6 +157,7 @@ internal class CarPlayConnection(
      */
     private fun endFromCar(reason: String) {
         CarPlayTelecom.logLine("carplay calls: $reason from car")
+        handler.removeCallbacks(answerFallback)   // a call being ended never goes active
         endRequested = true
         if (CarPlayTelecom.keyReaches(callUuid, answer = false)) {
             control()?.end(callUuid)

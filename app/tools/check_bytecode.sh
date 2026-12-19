@@ -372,6 +372,8 @@ String:WIFI_REJOIN
 String:WIFI_SCANS_OFF
 String:WIFI_SCANS_ON
 String:XCERTPLAY_LOCATION
+String:CARPLAY_ANSWER
+String:pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK
 String:POWER_STATUS
 String:LOGGER_BACKGROUND_ON
 String:LOGGER_BACKGROUND_OFF
@@ -432,7 +434,7 @@ if [ -n "$SHELL_CLASSES" ]; then
     elif command -v shasum >/dev/null 2>&1; then hash_cmd='shasum -a 256'
     else bad "no sha256sum or shasum found: cannot check LocalShell's code"; hash_cmd='false'; fi
     sum=$(printf '%s\n' "$shell_code" | $hash_cmd | cut -c1-64)
-    [ "$sum" = '5c673fc7b48c5a916bcea521ba565fccf78b18a5ba6ab10b32fb366a1b59db22' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
+    [ "$sum" = '8ec4a56b0f8b27d1897455a9330835e81ce8cea8c189437c5aae48d4a2e574c0' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
     # and, readably: send() only from run(), four times (connect, open the one shell stream, ack, close)
     [ "$(refs '^app/binnacle/LocalShell\.send$' | awk -F'\t' '$1 == "app/binnacle/LocalShell" && $2 == "run"' | wc -l | tr -d ' ')" = 4 ] \
         && [ "$(refs '^app/binnacle/LocalShell\.send$' | wc -l | tr -d ' ')" = 4 ] || bad "LocalShell.run must send exactly its four ADB messages"

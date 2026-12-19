@@ -151,7 +151,10 @@ internal object CarPlayTelecom {
         synchronized(this) {
             if (pendingDial != null || connections.values.any { it !== ringing && it.isUp }) return false
         }
-        // a call of the unit's own (its SIM) holds call mode; ours use communication mode
+        // a call of the unit's own (its SIM) holds call mode; ours use communication mode. Not
+        // covered: a SIM call ringing at the same moment (Telecom answers its own pick of the
+        // ringing calls, and without READ_PHONE_STATE we can't see whose). The dash's own in-call
+        // screen is off with CarPlay calls, so SIM calls there are unanswerable anyway.
         if (context.getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_IN_CALL) return false
         return try {
             @Suppress("DEPRECATION")

@@ -448,7 +448,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 dropRoute();
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
-            else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
+            else XcertplayLocation.restore(getApplicationContext());     // after a reboot or an xcertplay update, before CarPlay starts
             if (connected) {
                 declaredSizes = null;
                 noteCarPlaySizes();     // before the surface goes over, so the session starts knowing both

@@ -68,6 +68,8 @@ final class LocalShell {
          */
         SCREENSHOT("mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK"),
         XCERTPLAY_LOCATION("appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK"),
+        /** CarPlay may answer calls, once, on a dash whose CarPlay calls predate it (UnitSetup.addAnswerPermission, owner OK 19 Dec). */
+        CARPLAY_ANSWER("pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK"),
         /**
          * The Wi-Fi icon only: scanning on, Wi-Fi itself on, then one scan (IWifiManager
          * startScan(String), transaction 20 on Android 10; owner OK 5 Dec), so the saved home
