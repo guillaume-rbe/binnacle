@@ -199,6 +199,7 @@ final class UnitSetup {
         s.on.put(Change.BT_NAME, BluetoothName.isOn());
         s.on.put(Change.CARPLAY_CALLS, installed(c, XCERTPLAY)
                 && pm.checkPermission("android.permission.CALL_PHONE", XCERTPLAY) == PackageManager.PERMISSION_GRANTED
+                && grantedIfAsked(pm, LocalShell.ANSWER_CALLS)
                 && disabled(pm, DIALER_INCALL));
         try {
             LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
@@ -374,6 +375,21 @@ final class UnitSetup {
             return pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
         } catch (RuntimeException e) {
             return false;
+        }
+    }
+
+    /**
+     * CarPlay holds the permission, or its version doesn't ask for it: a dash set up before CarPlay
+     * asked to answer calls shows CarPlay calls off, so one tap adds it.
+     */
+    private static boolean grantedIfAsked(PackageManager pm, String permission) {
+        if (permission == null) return true;
+        if (pm.checkPermission(permission, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) return true;
+        try {
+            String[] asked = pm.getPackageInfo(XCERTPLAY, PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return asked == null || !java.util.Arrays.asList(asked).contains(permission);
+        } catch (PackageManager.NameNotFoundException e) {
+            return true;
         }
     }
 

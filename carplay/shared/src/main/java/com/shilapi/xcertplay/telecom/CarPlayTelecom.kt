@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -148,8 +149,10 @@ internal object CarPlayTelecom {
         val context = appContext ?: return false
         if (context.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) return false
         synchronized(this) {
-            if (connections.values.any { it !== ringing && it.isUp }) return false
+            if (pendingDial != null || connections.values.any { it !== ringing && it.isUp }) return false
         }
+        // a call of the unit's own (its SIM) holds call mode; ours use communication mode
+        if (context.getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_IN_CALL) return false
         return try {
             @Suppress("DEPRECATION")
             telecom()?.acceptRingingCall()

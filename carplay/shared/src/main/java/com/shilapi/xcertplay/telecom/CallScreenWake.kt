@@ -32,8 +32,8 @@ internal object CallScreenWake {
     @Volatile
     private var appContext: Context? = null
     private var receiver: BroadcastReceiver? = null
-    @Volatile
-    private var activeAt = 0L
+    /** elapsedRealtime of each recent change that can set off the screen-off (two can overlap). */
+    private val changes = ArrayList<Long>()
 
     @Synchronized
     fun attach(context: Context) {
@@ -60,15 +60,18 @@ internal object CallScreenWake {
         }
         receiver = null
         appContext = null
-        activeAt = 0L
+        changes.clear()
     }
 
     /**
      * A mirrored call just went active in Telecom (or a waiting call ended beside another): the
      * firmware's screen-off, if this change sets it off, comes 5 s from now.
      */
+    @Synchronized
     fun callWentActive() {
-        activeAt = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        changes.removeAll { now - it > WINDOW_MILLIS }
+        changes += now
         try {
             appContext?.getSystemService(PowerManager::class.java)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "xcertplay:call-screen-watch")
@@ -79,9 +82,13 @@ internal object CallScreenWake {
     }
 
     private fun onScreenOff() {
-        val since = SystemClock.elapsedRealtime() - activeAt
-        if (activeAt == 0L || since < EARLIEST_MILLIS || since > WINDOW_MILLIS || !CarPlayTelecom.hasCall()) return
-        activeAt = 0L
+        val now = SystemClock.elapsedRealtime()
+        val since = synchronized(this) {
+            val match = changes.firstOrNull { now - it in EARLIEST_MILLIS..WINDOW_MILLIS } ?: return
+            changes.remove(match)
+            now - match
+        }
+        if (!CarPlayTelecom.hasCall()) return
         val power = appContext?.getSystemService(PowerManager::class.java) ?: return
         try {
             @Suppress("DEPRECATION")

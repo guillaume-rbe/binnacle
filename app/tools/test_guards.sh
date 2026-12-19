@@ -121,6 +121,7 @@ edit "CarPlayLink: sends on a Messenger"   CarPlayLink.java 's|    void start() 
 edit "CarPlayLink: a second transact"      CarPlayLink.java 's|    void disconnect() { call(TX_DISCONNECT, token(), false); }|    void disconnect() { try { binder.transact(99, token(), null, 0); } catch (RemoteException e) { } }|'
 # sends added in place, in the files allowed to send (audit #8a)
 edit "Launch: ZLink call state in closeCamera"  Launch.java 's|        i.putExtra("reqVal", false);|        i.putExtra("reqVal", false); i.setAction("com.zjinnova.zlink.CALL"); i.putExtra("status", "PHONE_CALL_ON");|'
+edit "Launch: call state hidden beside the answer permission"  Launch.java 's|        i.putExtra("reqVal", false);|        i.putExtra("reqVal", false); i.putExtra("android.permission.ANSWER_PHONE_CALLS", "PHONE_CALL_ON");|'
 edit "Launch: a second broadcast"               Launch.java 's|    static void closeCamera(Context c) {|    static void call(Context c) { c.sendBroadcast(new Intent("x").setPackage("com.xbs.canapp")); }\n    static void closeCamera(Context c) {|'
 edit "DashApp: logger query sent elsewhere"     DashApp.java 's|("app.binnacle.logger.QUERY").setPackage(LOGGER_PKG)|("app.binnacle.logger.QUERY").setPackage("com.xbs.canapp")|'
 edit "DashActivity: a second service start"     DashActivity.java 's|    private void startLogger() {|    private void evil() { startService(new android.content.Intent().setPackage("com.xbs.canapp")); }\n    private void startLogger() {|'

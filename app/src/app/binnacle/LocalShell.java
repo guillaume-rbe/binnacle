@@ -23,6 +23,12 @@ import java.nio.charset.StandardCharsets;
  * ones (owner OK 8 Nov) are the only ones that use root (su 0). Blocking: call off the main thread.
  */
 final class LocalShell {
+    /**
+     * CarPlay's permission to answer calls, granted by CARPLAY_CALLS_ON; read by UnitSetup's status.
+     * Not a compile-time constant, so the name stays in this class's code only (the guards allow it
+     * here and nowhere else, beside the call-state message ban).
+     */
+    static final String ANSWER_CALLS = "android.permission.ANSWER_PHONE_CALLS".trim();
 
     /** The only commands the dash may run. */
     enum Command {
@@ -127,10 +133,13 @@ final class LocalShell {
         BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK"),
         /**
          * CarPlay calls: xcertplay may place calls, its calling account on and the default, and
-         * Android's own in-call screen off (it covered the dash). Undo: all four back.
+         * Android's own in-call screen off (it covered the dash). Undo: all four back. Also lets it
+         * answer phone calls (owner OK 19 Dec): a call answered on the iPhone is answered in Telecom
+         * too, so the firmware's 5 s in-call screen-off doesn't fire; skipped on an older CarPlay
+         * that doesn't ask for it.
          */
-        CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK"),
-        CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK"),
+        CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && (pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK"),
+        CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && (pm revoke com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && echo BINNACLE_OK"),
         /**
          * Background starts (owner, 7 Dec): the unit's power manager refuses to start an app in the
          * background unless /data/system/appPowerSaveConfig.xml lists it, so the logger's autostart and

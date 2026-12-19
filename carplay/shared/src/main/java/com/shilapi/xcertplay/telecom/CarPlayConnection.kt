@@ -120,6 +120,12 @@ internal class CarPlayConnection(
     }
 
     override fun onAnswer() {
+        if (answerAsked) {
+            // Telecom passing back our own answer for a call the iPhone answered: never a key to send
+            CarPlayTelecom.logLine("carplay calls: answered in Telecom")
+            if (state == STATE_RINGING) goActive()
+            return
+        }
         answered = true
         CarPlayTelecom.logLine("carplay calls: answer from car")
         if (!CarPlayTelecom.keyReaches(callUuid, answer = true)) {
