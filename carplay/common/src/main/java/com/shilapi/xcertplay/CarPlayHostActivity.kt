@@ -852,6 +852,7 @@ class CarPlayHostActivity : ComponentActivity() {
         // fails ("createGroup failed: generic error"). Asked in the same dialog on Android 10 only:
         // later versions want it asked separately, from settings.
         val permissions = session.requiredWirelessPermissions() + Manifest.permission.CALL_PHONE +
+            Manifest.permission.ANSWER_PHONE_CALLS +
             if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
                 listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             } else {

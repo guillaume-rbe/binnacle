@@ -565,14 +565,19 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private long callScreenOffAt;
     /** This wake follows a car sleep during a call; until the next screen-off. */
     private boolean sleptInCall;
+    /** elapsedRealtime of the last brake wake (main thread only). */
+    private long brakeAt;
 
     /** At screen-on (DashApp and the dash screen both ask, either first): did the car sleep during a call? */
     boolean wokeFromSleepDuringCall() {
         if (callScreenOffAt != 0
                 && android.os.SystemClock.elapsedRealtime() - callScreenOffAt > CALL_SCREEN_OFF_MS
                 && !StartupVolume.inCall(this)) {
-            brakeWake.reset();
-            CarPlayAuto.carSleeps();
+            // speed data may already have latched this wake's brake before the screen-on got here
+            if (brakeAt < callScreenOffAt) {
+                brakeWake.reset();
+                CarPlayAuto.carSleeps();
+            }
             sleptInCall = true;
         }
         callScreenOffAt = 0;
@@ -603,8 +608,10 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             // real speed readings keep coming with the screen on: the brake woke the car (255, sent while
             // charging and for a moment at a wake, doesn't count)
             if (code == 10 && !demo && data.containsKey("carspeed") && !car.noSpeed
-                    && screenOn() && brakeWake.feed(android.os.SystemClock.elapsedRealtime()))
+                    && screenOn() && brakeWake.feed(android.os.SystemClock.elapsedRealtime())) {
+                brakeAt = android.os.SystemClock.elapsedRealtime();
                 CarPlayAuto.seeCar(true);
+            }
             if (stockFallbackOpen && !lastFrontCam && !demo
                     && (car.speedKmh() > CAMERA_OFF_KMH || car.gear == CarState.GEAR_P)) closeStockFallback();
             if (!demo) Updater.Status.gear(this, car.gear == CarState.GEAR_P);   // opens a held install screen in Park

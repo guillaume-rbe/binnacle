@@ -270,7 +270,10 @@ strings_of() { refs '^String:' | C="$1" M="$2" awk -F'\t' '$1 == ENVIRON["C"] &&
     || bad "DashApp.checkLogger's strings changed: $(strings_of app/binnacle/DashApp checkLogger)"
 [ "$(strings_of app/binnacle/DashActivity startLogger)" = 'String:app.binnacle.logger|String:app.binnacle.logger.CaptureService|String:binnacle|String:drive logger not started:|String:logger_autostart|' ] \
     || bad "DashActivity.startLogger's strings changed: $(strings_of app/binnacle/DashActivity startLogger)"
-never '^String:.*(PHONE_CALL|phoneMode|carplay_wireless)'
+# (the permission name android.permission.ANSWER_PHONE_CALLS, CarPlay calls' pinned grant, is no such name: allowed in LocalShell only)
+hits=$(refs '^String:.*(PHONE_CALL|phoneMode|carplay_wireless)' \
+    | awk -F'\t' '{ s = $4; if ($1 == "app/binnacle/LocalShell" || $1 == "app/binnacle/LocalShell$Command") gsub(/android[.]permission[.]ANSWER_PHONE_CALLS/, "", s) } s ~ /PHONE_CALL|phoneMode|carplay_wireless/')
+[ -z "$hits" ] || { printf '%s\n' "$hits" >&2; bad "forbidden: call-state message names (above)"; }
 only '^String:.*zjinnova' 'app/binnacle/(Launch|HubActivity)'
 # binder calls that run code in another process without transact (audit #8c)
 never '^android/os/(IBinder|Binder)\.(dump|dumpAsync|shellCommand)$'
@@ -331,6 +334,7 @@ never '^String:.*(com\.xbs\.carsetup|com\.xbs\.can\.provider|/dev/tty|ttyHS|McuS
 #    (exec:, root:, reboot:, ...) or a concatenated one would add a string here.
 got=$(refs '^String:' | awk -F'\t' '$1 ~ /^app\/binnacle\/LocalShell(\$|$)/ { print $4 }' | sort -u)
 expected=$(sort -u <<'EOF'
+String:android.permission.ANSWER_PHONE_CALLS
 String:127.0.0.1
 String:ADB on the unit asks for a key
 String:the shell took too long
@@ -368,6 +372,8 @@ String:WIFI_REJOIN
 String:WIFI_SCANS_OFF
 String:WIFI_SCANS_ON
 String:XCERTPLAY_LOCATION
+String:CARPLAY_ANSWER
+String:pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK
 String:POWER_STATUS
 String:LOGGER_BACKGROUND_ON
 String:LOGGER_BACKGROUND_OFF
@@ -387,7 +393,7 @@ String:echo adb=$(getprop persist.adb.tcp.port) dumps=$(getprop persist.vendor.s
 String:host::\u0000
 String:mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK
 String:no reply from the shell
-String:pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK
+String:pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && (pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK
 String:service call wifi 58 i32 0 && echo BINNACLE_OK
 String:service call wifi 58 i32 1 && echo BINNACLE_OK
 String:service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK
@@ -396,7 +402,7 @@ String:settings put system xbs_isautoconnect false && echo BINNACLE_OK
 String:settings put system xbs_isautoconnect true && echo BINNACLE_OK
 String:shell:
 String:su 0 pm disable com.xbs.frontcam/com.xbs.frontcam.CameraActivity && echo BINNACLE_OK
-String:su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK
+String:su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && (pm revoke com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && echo BINNACLE_OK
 String:su 0 pm enable com.xbs.frontcam/com.xbs.frontcam.CameraActivity && echo BINNACLE_OK
 String:su 0 setprop persist.adb.tcp.port \'\' && echo BINNACLE_OK
 String:su 0 setprop persist.adb.tcp.port 5555 && echo BINNACLE_OK
@@ -428,7 +434,7 @@ if [ -n "$SHELL_CLASSES" ]; then
     elif command -v shasum >/dev/null 2>&1; then hash_cmd='shasum -a 256'
     else bad "no sha256sum or shasum found: cannot check LocalShell's code"; hash_cmd='false'; fi
     sum=$(printf '%s\n' "$shell_code" | $hash_cmd | cut -c1-64)
-    [ "$sum" = '0a4edfca61f4283870d579923077cf626b9c0788d75cccc9473d0ad4ba4de494' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
+    [ "$sum" = '8ec4a56b0f8b27d1897455a9330835e81ce8cea8c189437c5aae48d4a2e574c0' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
     # and, readably: send() only from run(), four times (connect, open the one shell stream, ack, close)
     [ "$(refs '^app/binnacle/LocalShell\.send$' | awk -F'\t' '$1 == "app/binnacle/LocalShell" && $2 == "run"' | wc -l | tr -d ' ')" = 4 ] \
         && [ "$(refs '^app/binnacle/LocalShell\.send$' | wc -l | tr -d ' ')" = 4 ] || bad "LocalShell.run must send exactly its four ADB messages"

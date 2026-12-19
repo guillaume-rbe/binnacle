@@ -377,6 +377,52 @@ final class UnitSetup {
         }
     }
 
+    /** Set once CarPlay holds the answer permission on a dash with CarPlay calls on: never added again. */
+    private static final String ANSWER_ADDED = "carplay_answer_added";
+
+    /**
+     * CarPlay calls switched on before CarPlay could answer calls (owner OK 19 Dec: add it by
+     * itself, once): CarPlay may then also answer calls, so a call answered on the iPhone is
+     * answered in Telecom too and the firmware's in-call screen-off doesn't fire. Only on a dash
+     * with every other part of CarPlay calls in place and a CarPlay that asks for it; never again
+     * once it has been held (a revoke by hand stays). Slow: off the main thread.
+     */
+    static void addAnswerPermission(Context c) {
+        android.content.SharedPreferences prefs = DashApp.get(c).prefs();
+        if (prefs.getBoolean(ANSWER_ADDED, false) || !installed(c, XCERTPLAY)) return;
+        PackageManager pm = c.getPackageManager();
+        String answer = LocalShell.ANSWER_CALLS;
+        if (pm.checkPermission(answer, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean(ANSWER_ADDED, true).apply();
+            return;
+        }
+        if (grantedIfAsked(pm, answer)                  // this CarPlay doesn't ask for it (yet)
+                || pm.checkPermission("android.permission.CALL_PHONE", XCERTPLAY) != PackageManager.PERMISSION_GRANTED
+                || !disabled(pm, DIALER_INCALL)) return;
+        try {
+            LocalShell.Command cmd = LocalShell.Command.CARPLAY_ANSWER;
+            LocalShell.run(cmd);
+            if (pm.checkPermission(answer, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) {
+                prefs.edit().putBoolean(ANSWER_ADDED, true).apply();
+                android.util.Log.i("Binnacle", "CarPlay calls: CarPlay may now answer calls");
+            }
+        } catch (Exception e) {
+            android.util.Log.w("Binnacle", "CarPlay calls: couldn't let CarPlay answer calls: " + e.getMessage());
+        }
+    }
+
+    /** CarPlay holds the permission, or its version doesn't ask for it. */
+    private static boolean grantedIfAsked(PackageManager pm, String permission) {
+        if (permission == null) return true;
+        if (pm.checkPermission(permission, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) return true;
+        try {
+            String[] asked = pm.getPackageInfo(XCERTPLAY, PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return asked == null || !java.util.Arrays.asList(asked).contains(permission);
+        } catch (PackageManager.NameNotFoundException e) {
+            return true;
+        }
+    }
+
     static boolean installed(Context c, String pkg) {
         try {
             c.getPackageManager().getPackageInfo(pkg, 0);

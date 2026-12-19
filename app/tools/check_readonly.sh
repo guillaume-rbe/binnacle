@@ -66,7 +66,8 @@ BODY
     && [ "$(body src/app/binnacle/DashActivity.java '    private void startLogger() {')" = "$START_LOGGER" ] \
     || bad "service starts changed: only DashActivity.startLogger may start the logger"
 # ZLink's call-state message (the one the CAN app forwards to the MCU) is the CarPlay app's alone
-grep -rnE 'PHONE_CALL|phoneMode|carplay_wireless' src && bad "call-state message names in the dash (above)"
+# (the permission name android.permission.ANSWER_PHONE_CALLS, CarPlay calls' pinned grant, is no such name: allowed in LocalShell only)
+grep -rnE 'PHONE_CALL|phoneMode|carplay_wireless' src | sed '/^src\/app\/binnacle\/LocalShell\.java:/s/android\.permission\.ANSWER_PHONE_CALLS//g'     | grep -E 'PHONE_CALL|phoneMode|carplay_wireless' && bad "call-state message names in the dash (above)"
 ZLINK_LINES=$(cat <<'BODY'
 src/app/binnacle/Launch.java:11:    static final String ZLINK_PKG = "com.zjinnova.zlink";
 src/app/binnacle/Launch.java:12:    static final String ZLINK_ACTION = "zjinnova.android.intent.action.ZLINK_MAIN";
@@ -193,6 +194,7 @@ WIFI_SCANS_ON("service call wifi 58 i32 1 && echo BINNACLE_OK")
 WIFI_SCANS_OFF("service call wifi 58 i32 0 && echo BINNACLE_OK")
 SCREENSHOT("mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK")
 XCERTPLAY_LOCATION("appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK")
+CARPLAY_ANSWER("pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK")
 WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK")
 UNIT_STATUS("echo adb=$(getprop persist.adb.tcp.port) dumps=$(getprop persist.vendor.sys.core.enabled) bt=$(getprop persist.car.use_system_bt) absvol=$(getprop persist.bluetooth.disableabsvol) su=$(command -v su) && appops get com.xbs.launcher1 TOAST_WINDOW; echo BINNACLE_OK")
 ADB_KEEP_ON("su 0 setprop persist.adb.tcp.port 5555 && echo BINNACLE_OK")
@@ -212,8 +214,8 @@ STOCK_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK")
 RESTART("command -v svc >/dev/null && (nohup sh -c 'sleep 2; svc power reboot' </dev/null >/dev/null 2>&1 &) && echo BINNACLE_OK")
 BT_VOLUME_FIX_ON("su 0 setprop persist.bluetooth.disableabsvol true && echo BINNACLE_OK")
 BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK")
-CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK")
-CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK")
+CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && (pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK")
+CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && (pm revoke com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && echo BINNACLE_OK")
 POWER_STATUS("su 0 grep -o -e name=.app.binnacle.logger. -e name=.com.shilapi.xcertplay. /data/system/appPowerSaveConfig.xml; echo BINNACLE_OK")
 LOGGER_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"app.binnacle.logger\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
 LOGGER_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F || exit 0; grep -v name=.app.binnacle.logger. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
