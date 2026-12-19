@@ -90,6 +90,8 @@ internal class CarPlayConnection(
 
     /** Telecom never answered our answer request: go active from ringing (the screen-off then needs [CallScreenWake]). */
     private val answerFallback = Runnable {
+        // only for a call still ringing here: the phone may have held or ended it meanwhile
+        if (ended || state != STATE_RINGING) return@Runnable
         CarPlayTelecom.logLine("carplay calls: Telecom didn't answer the call; making it active")
         goActive()
     }
