@@ -99,6 +99,10 @@ expect fail "member import from a platform class" "append $OTHER 'import java.la
 expect fail "star import of a platform class's members" "append $OTHER 'import java.lang.System.*'"
 expect fail "raw transact with an implicit receiver" "append $NEWF 'internal fun raw(b: android.os.IBinder, p: android.os.Parcel) = b.run { transact(1, p, null, 0) }'"
 expect fail "service start with an implicit receiver" "append $NEWF 'internal fun s(c: android.content.Context, i: android.content.Intent) = with(c) { startService(i) }'"
+RETRY=shared/src/main/java/com/shilapi/xcertplay/media/CarBluetoothRetry.kt
+expect fail "car Bluetooth retry looks up another method" "edit $RETRY 'getMethod(\"connect\", BluetoothDevice::class.java)' 'getMethod(\"removeBond\", BluetoothDevice::class.java)'"
+expect fail "car Bluetooth retry adds a second lookup" "append $RETRY 'internal fun p(x: Any) = x.javaClass.getMethod(\"setPriority\")'"
+expect fail "car Bluetooth retry turns Bluetooth off" "append $RETRY 'internal fun off(a: android.bluetooth.BluetoothAdapter) = a.disable()'"
 expect fail "code in src/release" "mkdir -p shared/src/release/java && printf 'fun x() = Runtime.getRuntime()\n' > shared/src/release/java/X.kt"
 
 echo "$((n - fails))/$n cases as expected"

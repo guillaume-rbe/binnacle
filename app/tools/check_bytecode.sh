@@ -122,8 +122,9 @@ sites=$(printf '%s\n' "$TABLE" | awk -F'\t' '
     END { for (i = 1; i <= NR; i++) if (r[i] == "app/binnacle/CanFeed.call") print op[i-2] }')
 [ "$(printf '%s\n' "$sites" | sort | tr '\n' ' ')" = "iconst_1 iconst_2 " ] || bad "CanFeed.call may only be called with 1 and 2 (got: $sites)"
 
-# 2b. CarPlayLink.binderCall: exactly the pinned code. It refuses any code outside 1..10 (the
-#     ICarPlayEmbed calls) before it touches the binder and passes its txn argument unchanged.
+# 2b. CarPlayLink.binderCall: exactly the pinned code. It refuses any code outside 1..11 (the
+#     ICarPlayEmbed calls; 11 = setDarkMode, owner OK 30 Nov) before it touches the binder and
+#     passes its txn argument unchanged.
 #     Any edit to the method changes this list and fails the build until it is reviewed here.
 LINK_CLASS=$(printf '%s\n' "$files" | grep '/app/binnacle/CarPlayLink\.class$')
 if [ -n "$LINK_CLASS" ]; then
@@ -134,9 +135,10 @@ if [ -n "$LINK_CLASS" ]; then
     ops=$(printf '%s\n' "$bc" | grep -E '^ +[0-9]+:' | awk '{print $2}' | sed 's/^ldc_w$/ldc/' | tr '\n' ' ')
     [ "$ops" = "iload_1 iconst_1 if_icmplt iload_1 bipush if_icmple new dup ldc invokespecial athrow aload_0 getfield astore aload ifnonnull iconst_0 ireturn aload iload_1 aload_2 aload_3 iload ifeq iconst_1 goto iconst_0 invokeinterface ifne iconst_0 ireturn aload_3 ifnull aload_3 invokevirtual iconst_1 ireturn astore ldc new dup invokespecial ldc invokevirtual iload_1 invokevirtual ldc invokevirtual aload invokevirtual invokevirtual invokestatic pop iconst_0 ireturn " ] \
         || bad "CarPlayLink.binderCall changed: review it, then update this guard (got: $ops)"
-    printf '%s\n' "$bc" | grep -qE '^ +6: bipush +10$' || bad "CarPlayLink.binderCall must refuse codes above 10"
+    printf '%s\n' "$bc" | grep -qE '^ +6: bipush +11$' || bad "CarPlayLink.binderCall must refuse codes above 11"
     # its strings: the one service it binds, the interface token, log text and the keys of the
-    # state / layout / now-playing messages it receives, nothing else
+    # state / layout / now-playing / route messages it receives (the route's time left, arrival time,
+    # destination and next turn too, and whether it ended at its destination, owner 12 Dec), nothing else
     got=$(refs '^String:' | awk -F'\t' '$1 ~ /^app\/binnacle\/CarPlayLink(\$|$)/ { print $4 }' | sort -u)
     expected=$(sort -u <<'EOF'
 String: failed:
@@ -157,12 +159,22 @@ String:app
 String:art
 String:artId
 String:artist
+String:arrived
 String:controls
+String:destination
+String:distance
 String:duration
+String:eta
 String:playing
 String:position
+String:remaining
 String:stage
 String:title
+String:turnDistance
+String:turnRoad
+String:turnText
+String:turnType
+String:turnUnits
 String:video
 EOF
 )
@@ -258,7 +270,10 @@ strings_of() { refs '^String:' | C="$1" M="$2" awk -F'\t' '$1 == ENVIRON["C"] &&
     || bad "DashApp.checkLogger's strings changed: $(strings_of app/binnacle/DashApp checkLogger)"
 [ "$(strings_of app/binnacle/DashActivity startLogger)" = 'String:app.binnacle.logger|String:app.binnacle.logger.CaptureService|String:binnacle|String:drive logger not started:|String:logger_autostart|' ] \
     || bad "DashActivity.startLogger's strings changed: $(strings_of app/binnacle/DashActivity startLogger)"
-never '^String:.*(PHONE_CALL|phoneMode|carplay_wireless)'
+# (the permission name android.permission.ANSWER_PHONE_CALLS, CarPlay calls' pinned grant, is no such name: allowed in LocalShell only)
+hits=$(refs '^String:.*(PHONE_CALL|phoneMode|carplay_wireless)' \
+    | awk -F'\t' '{ s = $4; if ($1 == "app/binnacle/LocalShell" || $1 == "app/binnacle/LocalShell$Command") gsub(/android[.]permission[.]ANSWER_PHONE_CALLS/, "", s) } s ~ /PHONE_CALL|phoneMode|carplay_wireless/')
+[ -z "$hits" ] || { printf '%s\n' "$hits" >&2; bad "forbidden: call-state message names (above)"; }
 only '^String:.*zjinnova' 'app/binnacle/(Launch|HubActivity)'
 # binder calls that run code in another process without transact (audit #8c)
 never '^android/os/(IBinder|Binder)\.(dump|dumpAsync|shellCommand)$'
@@ -279,6 +294,39 @@ only '^android/media/AudioManager\.' 'app/binnacle/StartupVolume'
 never '^android/media/AudioManager\.(setParameters|setMode|setRingerMode|setMicrophoneMute|setSpeakerphoneOn|setBluetoothScoOn|startBluetoothSco|setStreamMute|setStreamSolo|setWiredHeadsetOn|adjustVolume|adjustSuggestedStreamVolume|setAllowedCapturePolicy)$|^android/media/AudioSystem'
 [ "$(refs '^android/media/AudioManager\.(setStreamVolume|adjustStreamVolume)$' | wc -l | tr -d ' ')" = 2 ] || bad "StartupVolume may set the music level and unmute it, once each"
 
+# Bluetooth: only BluetoothName (owner OK 2 Dec), PhoneAlerts (below) and BluetoothKeepOn (owner OK 9 Dec, below). BluetoothName: only the adapter's name and on/off state:
+# read them, and one setName between the two fixed names (its strings pinned below).
+only '^android/bluetooth/' 'app/binnacle/(BluetoothName|PhoneAlerts|BluetoothKeepOn)'
+# BluetoothKeepOn (owner OK 9 Dec): reads the adapter's state and turns it back on, once, in turnOn.
+refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothKeepOn([$].*)?$/ && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getState|enable|ACTION_STATE_CHANGED|EXTRA_STATE|STATE_OFF|STATE_ON))?$/' | grep . >&2 \
+    && bad "BluetoothKeepOn may only read the adapter's state and turn it on (above)"
+[ "$(refs '^android/bluetooth/BluetoothAdapter\.enable$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth enable allowed (BluetoothKeepOn.turnOn)"
+only_method '^android/bluetooth/BluetoothAdapter\.enable$' 'app/binnacle/BluetoothKeepOn' 'turnOn'
+refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothName([$].*)?$/ && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getName|setName))?$/' | grep . >&2 \
+    && bad "BluetoothName may only read the adapter's name and state and rename it (above)"
+[ "$(refs '^android/bluetooth/BluetoothAdapter\.setName$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth rename allowed (BluetoothName.set)"
+only_method '^android/bluetooth/BluetoothAdapter\.setName$' 'app/binnacle/BluetoothName' 'set'
+got=$(refs '^String:' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" { print $4 }' | sort -u | tr '\n' '|')
+[ "$got" = "String:A007|String:Android Bluetooth is off|String:Android kept the old name|String:Android refused the name|String:Bluetooth has another name|String:CarPlay|String:android.bluetooth.adapter.action.REQUEST_DISCOVERABLE|String:android.bluetooth.adapter.extra.DISCOVERABLE_DURATION|" ] \
+    || bad "BluetoothName's strings changed: $got"
+# PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed over Bluetooth LE. Only these calls:
+# advertise, link, read the notification service, subscribe, and the one ANCS request.
+BT_OK='^android/bluetooth/(BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getBluetoothLeAdvertiser))?|BluetoothManager(\.openGattServer)?|BluetoothGattServer(\.close)?|BluetoothGattServerCallback(\.<init>)?|BluetoothGattCallback(\.<init>)?|BluetoothDevice(\.connectGatt)?|BluetoothGatt(\.(disconnect|close|discoverServices|getService|setCharacteristicNotification|writeDescriptor|writeCharacteristic))?|BluetoothGattService(\.getCharacteristic)?|BluetoothGattCharacteristic(\.(getUuid|getValue|getDescriptor|setValue|setWriteType))?|BluetoothGattDescriptor(\.(setValue|ENABLE_NOTIFICATION_VALUE))?|le/AdvertiseCallback(\.<init>)?|le/AdvertiseData([$]Builder(\.(<init>|addServiceUuid|build))?)?|le/AdvertiseSettings([$]Builder(\.(<init>|setAdvertiseMode|setTxPowerLevel|setConnectable|setTimeout|build))?)?|le/BluetoothLeAdvertiser(\.(startAdvertising|stopAdvertising))?)$'
+refs '^android/bluetooth/' | OK="$BT_OK" awk -F'\t' '$1 ~ /^app\/binnacle\/PhoneAlerts([$].*)?$/ && $4 !~ ENVIRON["OK"]' | grep . >&2 \
+    && bad "PhoneAlerts may only advertise, link, subscribe and ask for a notification (above)"
+[ "$(refs '^android/bluetooth/BluetoothGatt\.writeCharacteristic$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Control Point write allowed (PhoneAlerts.fetchNext)"
+only_method '^android/bluetooth/BluetoothGatt\.writeCharacteristic$' 'app/binnacle/PhoneAlerts' 'fetchNext'
+[ "$(refs '^android/bluetooth/BluetoothGattCharacteristic\.setValue$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one characteristic value set (PhoneAlerts.fetchNext)"
+only_method '^android/bluetooth/BluetoothGattCharacteristic\.setValue$' 'app/binnacle/PhoneAlerts' 'fetchNext'
+[ "$(refs '^android/bluetooth/BluetoothGatt\.writeDescriptor$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one descriptor write allowed (PhoneAlerts.subscribeNext)"
+only_method '^android/bluetooth/BluetoothGatt\.writeDescriptor$' 'app/binnacle/PhoneAlerts' 'subscribeNext'
+[ "$(refs '^app/binnacle/PhoneAlert\.request$' | wc -l | tr -d ' ')" = 1 ] || bad "PhoneAlert.request must be called exactly once (PhoneAlerts.fetchNext)"
+only_method '^app/binnacle/PhoneAlert\.request$' 'app/binnacle/PhoneAlerts' 'fetchNext'
+# the request's first byte is ANCS command 0 (GetNotificationAttributes); never 2 (act on it)
+req=$(printf '%s\n' "$TABLE" | awk -F'\t' '$1 == "app/binnacle/PhoneAlert" && $2 == "request" { print $3 }' | head -6 | tr '\n' ' ')
+[ "$req" = "bipush newarray dup iconst_0 iconst_0 bastore " ] || bad "PhoneAlert.request must start with command 0 (got: $req)"
+
+
 # 8. No string anywhere that names a car-write path, even if nothing calls it yet.
 never '^String:.*(com\.xbs\.carsetup|com\.xbs\.can\.provider|/dev/tty|ttyHS|McuSerial|McuManager|com\.mct\.serial|txMessengerPack|txGeneralProtocol|txPerformUartPack|txUpdateProtocol|setUartNormalTransmitEnable|writeData)'
 
@@ -286,6 +334,7 @@ never '^String:.*(com\.xbs\.carsetup|com\.xbs\.can\.provider|/dev/tty|ttyHS|McuS
 #    (exec:, root:, reboot:, ...) or a concatenated one would add a string here.
 got=$(refs '^String:' | awk -F'\t' '$1 ~ /^app\/binnacle\/LocalShell(\$|$)/ { print $4 }' | sort -u)
 expected=$(sort -u <<'EOF'
+String:android.permission.ANSWER_PHONE_CALLS
 String:127.0.0.1
 String:ADB on the unit asks for a key
 String:the shell took too long
@@ -295,6 +344,11 @@ String:ADB_KEEP_ON
 String:ADB_LOCAL_ONLY
 String:ADB_NETWORK
 String:ANDROID_BT_OFF
+String:STOCK_BT_OFF
+String:RESTART
+String:command -v svc >/dev/null && (nohup sh -c \'sleep 2; svc power reboot\' </dev/null >/dev/null 2>&1 &) && echo BINNACLE_OK
+String:STOCK_BT_ON
+String:su 0 setprop persist.car.use_system_bt 1 && echo BINNACLE_OK
 String:ANDROID_BT_ON
 String:BINNACLE_OK
 String:BT_AUTOCONNECT_GET
@@ -318,6 +372,18 @@ String:WIFI_REJOIN
 String:WIFI_SCANS_OFF
 String:WIFI_SCANS_ON
 String:XCERTPLAY_LOCATION
+String:CARPLAY_ANSWER
+String:pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK
+String:POWER_STATUS
+String:LOGGER_BACKGROUND_ON
+String:LOGGER_BACKGROUND_OFF
+String:CARPLAY_BACKGROUND_ON
+String:CARPLAY_BACKGROUND_OFF
+String:su 0 grep -o -e name=.app.binnacle.logger. -e name=.com.shilapi.xcertplay. /data/system/appPowerSaveConfig.xml; echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"app.binnacle.logger\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F || exit 0; grep -v name=.app.binnacle.logger. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"com.shilapi.xcertplay\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F || exit 0; grep -v name=.com.shilapi.xcertplay. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
 String:\u0000
 String:appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK
 String:appops set com.xbs.launcher1 TOAST_WINDOW allow && echo BINNACLE_OK
@@ -327,16 +393,16 @@ String:echo adb=$(getprop persist.adb.tcp.port) dumps=$(getprop persist.vendor.s
 String:host::\u0000
 String:mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK
 String:no reply from the shell
-String:pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK
+String:pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && (pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK
 String:service call wifi 58 i32 0 && echo BINNACLE_OK
 String:service call wifi 58 i32 1 && echo BINNACLE_OK
-String:service call wifi 58 i32 1 && svc wifi enable && echo BINNACLE_OK
+String:service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK
 String:settings get system xbs_isautoconnect && echo BINNACLE_OK
 String:settings put system xbs_isautoconnect false && echo BINNACLE_OK
 String:settings put system xbs_isautoconnect true && echo BINNACLE_OK
 String:shell:
 String:su 0 pm disable com.xbs.frontcam/com.xbs.frontcam.CameraActivity && echo BINNACLE_OK
-String:su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK
+String:su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && (pm revoke com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && echo BINNACLE_OK
 String:su 0 pm enable com.xbs.frontcam/com.xbs.frontcam.CameraActivity && echo BINNACLE_OK
 String:su 0 setprop persist.adb.tcp.port \'\' && echo BINNACLE_OK
 String:su 0 setprop persist.adb.tcp.port 5555 && echo BINNACLE_OK
@@ -368,7 +434,7 @@ if [ -n "$SHELL_CLASSES" ]; then
     elif command -v shasum >/dev/null 2>&1; then hash_cmd='shasum -a 256'
     else bad "no sha256sum or shasum found: cannot check LocalShell's code"; hash_cmd='false'; fi
     sum=$(printf '%s\n' "$shell_code" | $hash_cmd | cut -c1-64)
-    [ "$sum" = '65b50d08ccef6479766530a6349e53e84d0341f477fa8fc0871cb0194ca4e19f' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
+    [ "$sum" = '8ec4a56b0f8b27d1897455a9330835e81ce8cea8c189437c5aae48d4a2e574c0' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
     # and, readably: send() only from run(), four times (connect, open the one shell stream, ack, close)
     [ "$(refs '^app/binnacle/LocalShell\.send$' | awk -F'\t' '$1 == "app/binnacle/LocalShell" && $2 == "run"' | wc -l | tr -d ' ')" = 4 ] \
         && [ "$(refs '^app/binnacle/LocalShell\.send$' | wc -l | tr -d ' ')" = 4 ] || bad "LocalShell.run must send exactly its four ADB messages"

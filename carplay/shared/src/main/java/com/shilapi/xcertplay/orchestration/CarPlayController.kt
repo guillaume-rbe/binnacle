@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import com.shilapi.xcertplay.airplay.AirPlayConfig
 import com.shilapi.xcertplay.airplay.AirPlayContact
@@ -33,16 +34,21 @@ import com.shilapi.xcertplay.airplay.PairingStore
 import com.shilapi.xcertplay.iap2.message.Iap2HidMessages
 import com.shilapi.xcertplay.iap2.message.Iap2MediaRemoteCommand
 import com.shilapi.xcertplay.iap2.message.Iap2NowPlayingAccumulator
+import com.shilapi.xcertplay.iap2.message.Iap2Route
+import com.shilapi.xcertplay.iap2.message.Iap2RouteAccumulator
+import com.shilapi.xcertplay.iap2.message.Iap2RouteGuidance
 import com.shilapi.xcertplay.iap2.session.Iap2FileTransferReceiver
 import com.shilapi.xcertplay.iap2.session.Iap2Session
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
 import com.shilapi.xcertplay.media.CarPlayMediaSessionBridge
+import com.shilapi.xcertplay.media.CarPlayRouteFeed
 import com.shilapi.xcertplay.iap2.message.Iap2Messages
 import com.shilapi.xcertplay.mfi.Iap2MfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.MfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.MfiAuthenticator
 import com.shilapi.xcertplay.mfi.RemoteMfiAuthenticationClient
+import com.shilapi.xcertplay.network.AirPlayAdvertGate
 import com.shilapi.xcertplay.network.CarPlayBonjour
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.network.LocalOnlyHotspotManager
@@ -91,8 +97,11 @@ import java.net.Inet6Address
 import java.util.IdentityHashMap
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -262,6 +271,13 @@ class CarPlayController(
     private val viewAreaGeneration = AtomicInteger(0)
     @Volatile private var hotspot: WirelessHotspotManager? = null
     @Volatile private var bonjour: CarPlayBonjour? = null
+    @Volatile private var airPlayAdvert: AirPlayAdvertGate? = null
+    @Volatile private var airPlayAdvertTimer: ScheduledFuture<*>? = null
+    private val airPlayAdvertSchedulerLazy = lazy<ScheduledExecutorService> {
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "airplay-advert").apply { isDaemon = true }
+        }
+    }
     @Volatile private var bluetoothSocket: BluetoothSocket? = null
     @Volatile private var bluetoothStream: BluetoothRfcommDuplexStream? = null
     @Volatile private var wirelessTunnelChannel: Iap2Session? = null
@@ -276,6 +292,16 @@ class CarPlayController(
     private val wirelessActiveReported = AtomicBoolean(false)
     private val wirelessGeneration = AtomicInteger(0)
     private val nowPlaying = Iap2NowPlayingAccumulator()
+    /** The last route guidance log line per message ID, cleared per iAP2 session. */
+    private val lastRouteGuidanceLines = ConcurrentHashMap<Int, String>()
+    /** The route the iPhone is guiding to, for CarPlayRouteFeed. */
+    private val route = Iap2RouteAccumulator()
+    /** The last route state (and whether it had a route) logged as a short `route state=` line. */
+    @Volatile private var loggedRouteState: Pair<Long, Boolean>? = null
+    /** Guards the route hold below; [routeHoldGeneration] cancels a pending clear. */
+    private val routeLock = Any()
+    private var routeHolding = false
+    private var routeHoldGeneration = 0
 
     private var permissionCloseable: Closeable? = null
     private var attachCloseable: Closeable? = null
@@ -513,6 +539,30 @@ class CarPlayController(
             }
             return
         }
+        if (frame.messageId == Iap2RouteGuidance.ROUTE_GUIDANCE_UPDATE ||
+            frame.messageId == Iap2RouteGuidance.MANEUVER_UPDATE
+        ) {
+            // Issue #180: the route goes to a host app (CarPlayRouteFeed). Each frame's full decode
+            // is logged only when it differs from the last one for that message; it names roads
+            // and the destination, so the session log file keeps it only with Debug logs on
+            // (FileLogPolicy). A short `route state=` line, with no names, marks each state change.
+            try {
+                val line = Iap2RouteGuidance.describe(frame)
+                if (line != null && lastRouteGuidanceLines.put(frame.messageId, line) != line) debugLog(line)
+            } catch (error: RuntimeException) {
+                debugLog("Could not decode iAP2 route guidance", error)
+            }
+            try {
+                // 0x5201 the route, 0x5202 a maneuver on it (for the next turn)
+                val next = route.update(frame)
+                logRouteState(next)
+                val arrived = route.arrived
+                publishRoute(next, hold = !arrived, arrived = arrived)
+            } catch (error: RuntimeException) {
+                debugLog("Could not read the iAP2 route", error)
+            }
+            return
+        }
         if (frame.messageId != NOW_PLAYING_UPDATE) return
         try {
             CarPlayMediaSessionBridge.publish(this, nowPlaying.update(frame))
@@ -521,7 +571,56 @@ class CarPlayController(
         }
     }
 
+    /**
+     * One short line per route state change, without the destination or road names, and once more
+     * when the first distance arrives (Apple Maps sends the state before it).
+     */
+    private fun logRouteState(next: Iap2Route?) {
+        val state = route.lastState ?: return
+        val key = state to (next != null)
+        if (key == loggedRouteState) return
+        loggedRouteState = key
+        val distance = next?.let { " distance=%.1fkm".format(Locale.US, it.distanceMetres / 1000.0) } ?: ""
+        debugLog("route state=${Iap2RouteGuidance.stateName(state)}$distance")
+    }
+
+    /**
+     * Hands the route to CarPlayRouteFeed. When a shown route ends for any reason but arrival
+     * ([hold]), the last route stays for [ROUTE_GAP_HOLD_MS] first: Apple Maps sends "no route"
+     * and "loading" for about half a second while it reroutes (car test, 30 Nov), and the dash
+     * would flash its range line. A route that comes back in time cancels the clear. Ending the
+     * route in Maps also waits the 3 s: "no route" alone can't tell the two apart. An arrival
+     * goes at once, marked, so the dash can say so (Apple Maps sends "arrived" about 15 s before
+     * "no route", drive logs 30 Nov, 5 and 11 Dec).
+     */
+    private fun publishRoute(next: Iap2Route?, hold: Boolean, arrived: Boolean = false) {
+        synchronized(routeLock) {
+            if (next == null && hold && (routeHolding || CarPlayRouteFeed.hasRoute)) {
+                if (routeHolding) return
+                routeHolding = true
+                val generation = ++routeHoldGeneration
+                mainHandler.postDelayed({
+                    synchronized(routeLock) {
+                        // the feed is process-wide: a closed controller's clear mustn't hit another's route
+                        if (closed || !routeHolding || routeHoldGeneration != generation) return@postDelayed
+                        routeHolding = false
+                        CarPlayRouteFeed.publish(null)
+                    }
+                }, ROUTE_GAP_HOLD_MS)
+                return
+            }
+            routeHolding = false
+            routeHoldGeneration += 1
+            CarPlayRouteFeed.publish(next, arrivedNow = arrived)
+        }
+    }
+
     private fun activateMediaRemote(session: Iap2Session) {
+        lastRouteGuidanceLines.clear()
+        loggedRouteState = null
+        // a new session starts with no route: nothing carries over from one that hasn't stopped yet
+        route.reset()
+        publishRoute(null, hold = false)
         startFileTransferReceiver(session)
         activeMediaRemoteSession = session
         CarPlayMediaSessionBridge.setControlsAvailable(this, true)
@@ -532,6 +631,9 @@ class CarPlayController(
         if (activeMediaRemoteSession !== session) return
         activeMediaRemoteSession = null
         CarPlayMediaSessionBridge.setControlsAvailable(this, false)
+        // the session that carried the route has ended: no route until the next one sends it
+        route.reset()
+        publishRoute(null, hold = false)
     }
 
     private fun startFileTransferReceiver(session: Iap2Session) {
@@ -575,13 +677,28 @@ class CarPlayController(
         debugLog("carplay calls: ${if (sent) "sent" else "could not send"} $what to the phone")
     }
 
+    /** [MediaPlayGate] with the current CarPlay and screen state (an unknown screen counts as off). */
+    private fun mediaRemoteAllows(command: Iap2MediaRemoteCommand): Boolean {
+        val carPlayUp = activeSession != null
+        val screenOn = appContext.getSystemService(PowerManager::class.java)?.isInteractive == true
+        if (MediaPlayGate.allows(command, carPlayUp, screenOn)) return true
+        debugLog(
+            "media remote: play not sent to the phone (CarPlay ${if (carPlayUp) "up" else "not up"}, " +
+                "screen ${if (screenOn) "on" else "off"})",
+        )
+        return false
+    }
+
     private fun sendMediaRemoteCommand(command: Iap2MediaRemoteCommand): Boolean {
         if (closed) return false
+        if (!mediaRemoteAllows(command)) return false
         val session = activeMediaRemoteSession ?: return false
         if (session.isClosed) return false
         return try {
             touchExecutor.execute {
                 if (closed || activeMediaRemoteSession !== session || session.isClosed) return@execute
+                // again here: CarPlay may have ended or the screen gone off while this waited
+                if (!mediaRemoteAllows(command)) return@execute
                 try {
                     session.send(Iap2HidMessages.mediaReport(command), MEDIA_REMOTE_SEND_TIMEOUT_MILLIS)
                     // Consumer Control buttons are momentary: hold the press long enough for the
@@ -617,8 +734,11 @@ class CarPlayController(
         permissionPollGeneration += 1
         activeMediaRemoteSession = null
         CarPlayMediaSessionBridge.detach(appContext, this)
+        route.reset()
+        publishRoute(null, hold = false)
         touchExecutor.shutdownNow()
         tunnelExecutor.shutdownNow()
+        if (airPlayAdvertSchedulerLazy.isInitialized()) airPlayAdvertSchedulerLazy.value.shutdownNow()
         val service = vpnService
         unbindVpn()
         Thread(
@@ -1096,6 +1216,9 @@ class CarPlayController(
                 wirelessAudio = true,
             )
 
+            // before the listener goes up, so an iPhone that connects at once is never missed
+            val advert = AirPlayAdvertGate()
+            airPlayAdvert = advert
             onStatus(CarPlayStatus.AttachingNetwork)
             val service = awaitVpnService()
                 ?: throw IOException("Could not bind the CarPlay AirPlay service")
@@ -1105,7 +1228,10 @@ class CarPlayController(
                     identity = identity,
                     pairings = pairings,
                     mfi = mfi,
-                    listener = sessionListener,
+                    // this bring-up's connections settle this bring-up's advertisement only
+                    listener = object : AirPlaySessionListener by sessionListener {
+                        override fun onPeerConnected() = settleAirPlayAdvert(advert)
+                    },
                     media = media,
                     hotspotInterface = hotspotInfo.interfaceName,
                 )
@@ -1134,8 +1260,13 @@ class CarPlayController(
                 onEvent = { event -> debugLog("wireless bonjour: $event") },
             )
             bonjour = bonjourClient
+            advert.attach(bonjourClient)
             bonjourClient.start()
             debugLog("wireless Bonjour services started")
+            debugLog(
+                "wireless AirPlay advertisement held back: published only if the iPhone hasn't " +
+                    "connected ${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after it has the Wi-Fi details",
+            )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
                 return
@@ -1170,7 +1301,14 @@ class CarPlayController(
                 session = channel,
                 mfi = Iap2MfiAuthenticationClient(mfi),
             ).run(
-                identification = identification.copy(locationInformationEnabled = false, vehicleStatusCapabilities = emptySet()),
+                // Bluetooth bring-up stays minimal; location, vehicle status and route guidance are
+                // declared on the Wi-Fi tunnel (and a wired link), which carries the session once
+                // CarPlay runs.
+                identification = identification.copy(
+                    locationInformationEnabled = false,
+                    vehicleStatusCapabilities = emptySet(),
+                    routeGuidanceEnabled = false,
+                ),
                 endpoint = endpoint,
                 bringUpTimeoutMillis = CONTROL_BRING_UP_TIMEOUT_MILLIS,
                 locationProvider = null,
@@ -1179,6 +1317,9 @@ class CarPlayController(
                 onStopped = { deactivateMediaRemote(channel) },
                 onIncoming = ::onIap2Incoming,
                 onProgress = ::debugLog,
+                onWirelessDetailsSent = {
+                    armAirPlayAdvertFallback(advert, generation, bonjourClient, hotspotInfo.interfaceName)
+                },
             )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
@@ -1840,8 +1981,108 @@ class CarPlayController(
         }
     }
 
+    /**
+     * Starts the AirPlay advertisement fallback ([AirPlayAdvertGate]) the first time the iPhone gets
+     * the Wi-Fi details. The publish runs on its own thread: NSD and the interface list are binder
+     * and netlink calls, kept off the main thread.
+     */
+    private fun armAirPlayAdvertFallback(
+        advert: AirPlayAdvertGate,
+        generation: Int,
+        client: CarPlayBonjour,
+        hotspotInterface: String?,
+    ) {
+        if (airPlayAdvert !== advert || isStaleWirelessRun(generation)) return
+        if (!advert.detailsSent(System.nanoTime())) return
+        val armedAt = System.nanoTime()
+        var lastBlocked: String? = null
+        val check = check@{
+            if (airPlayAdvert !== advert || isStaleWirelessRun(generation) || !advert.watching()) {
+                return@check
+            }
+            val blocked = AirPlayAdvertGate.blockedReason(client.candidateInterfaces(hotspotInterface), hotspotInterface)
+            if (advert.isPublished()) {
+                if (blocked != null && advert.retract()) {
+                    debugLog("wireless AirPlay advertisement withdrawn: $blocked; not published again")
+                    if (airPlayAdvert === advert) airPlayAdvertTimer?.cancel(false)
+                }
+                return@check
+            }
+            if (blocked != null) {
+                if (blocked != lastBlocked) {
+                    val after = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - armedAt)
+                    debugLog(
+                        "wireless AirPlay fallback held back: $blocked (no iPhone connection " +
+                            "$after s after the Wi-Fi details; it would be announced beyond the hotspot)",
+                    )
+                }
+                lastBlocked = blocked
+                return@check
+            }
+            if (advert.fallbackDue()) {
+                debugLog(
+                    "wireless AirPlay advertised (fallback): no iPhone connection " +
+                        "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
+                        "hotspot=$hotspotInterface is the only network",
+                )
+            }
+        }
+        val timer = runCatching {
+            // first at the fallback time, then every second while it could publish or is
+            // published: the networks change during a bring-up (home Wi-Fi drops for the hotspot,
+            // or joins while a failing bring-up retries)
+            airPlayAdvertSchedulerLazy.value.scheduleWithFixedDelay(
+                // a throw would silently end the periodic task
+                { runCatching { check() } },
+                AIRPLAY_ADVERT_FALLBACK_MILLIS,
+                AIRPLAY_ADVERT_RECHECK_MILLIS,
+                TimeUnit.MILLISECONDS,
+            )
+        }.getOrNull() ?: return
+        airPlayAdvertTimer = timer
+        // settled or dropped while scheduling: the timer would only find nothing to do
+        if (!advert.waiting()) timer.cancel(false)
+    }
+
+    /**
+     * The iPhone opened a control connection to [advert]'s bring-up: the fallback isn't needed, and a
+     * published service is withdrawn. Called on the accept thread; the work (an NSD binder call and
+     * the log) runs on the advertisement thread.
+     */
+    private fun settleAirPlayAdvert(advert: AirPlayAdvertGate) {
+        val now = System.nanoTime()
+        runCatching {
+            airPlayAdvertSchedulerLazy.value.execute {
+                val settled = advert.connected(now) ?: return@execute
+                if (airPlayAdvert === advert) {
+                    airPlayAdvertTimer?.cancel(false)
+                    airPlayAdvertTimer = null
+                }
+                val after = settled.afterMillis
+                    ?.let { " %.1f s after the Wi-Fi details".format(Locale.ROOT, it / 1000.0) }
+                    .orEmpty()
+                if (settled.withdrawn) {
+                    debugLog("wireless AirPlay advertisement withdrawn: the iPhone connected$after")
+                } else {
+                    debugLog("wireless AirPlay advertisement not needed: the iPhone connected$after without it")
+                }
+            }
+        }
+    }
+
+    /** Ends this bring-up's advertisement; the Bonjour client itself is closed by the caller. */
+    private fun dropAirPlayAdvert() {
+        if (airPlayAdvert?.close() == true) {
+            debugLog("wireless AirPlay advertisement withdrawing: the bring-up ended")
+        }
+        airPlayAdvert = null
+        airPlayAdvertTimer?.cancel(false)
+        airPlayAdvertTimer = null
+    }
+
     private fun closeWirelessStack(service: CarPlayVpnService? = vpnService) {
         media.setIapTunnelHandler(null)
+        dropAirPlayAdvert()
         val activeTunnel = wirelessTunnelChannel
         wirelessTunnelChannel = null
         if (activeTunnel != null) closeBestEffort("tunneled iAP2 link") { activeTunnel.close() }
@@ -2143,6 +2384,8 @@ class CarPlayController(
         private const val STUCK_CALL_GRACE_MS = 10_000L
 
         private const val NOW_PLAYING_UPDATE = 0x5001
+        /** How long a shown route stays after "no route" before it clears (a reroute takes ~0.5 s). */
+        private const val ROUTE_GAP_HOLD_MS = 3_000L
         private const val MEDIA_REMOTE_SEND_TIMEOUT_MILLIS = 2_000L
         private const val INITIATE_CALL = 0x415A
         private const val HID_REPORT_HOLD_MILLIS = 50L
@@ -2152,6 +2395,11 @@ class CarPlayController(
         private const val PAIR_TIMEOUT_MILLIS = 5 * 60_000L
         private const val VPN_CONNECT_TIMEOUT_MILLIS = 10_000L
         private const val CONTROL_BRING_UP_TIMEOUT_MILLIS = 5 * 60_000L
+        /** How long after the iPhone first gets the Wi-Fi details the AirPlay service waits to publish. */
+        private const val AIRPLAY_ADVERT_FALLBACK_MILLIS = 10_000L
+
+        /** How often the networks are checked again while the fallback could publish or is published. */
+        private const val AIRPLAY_ADVERT_RECHECK_MILLIS = 1_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L
         private const val PERMISSION_POLL_TIMEOUT_MILLIS = 120_000L
         private const val DEVICE_AVAILABILITY_POLL_INTERVAL_MILLIS = 2_000L

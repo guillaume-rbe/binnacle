@@ -250,7 +250,7 @@ public final class SetupActivity extends Activity {
         final boolean isDefault = isDefaultHome();
         LinearLayout s = stepLayout("Open Binnacle when the unit starts",
                 isDefault ? "The stock dash is still installed if you ever want it back "
-                        + "(Display → Home app, or Advanced → Remove Binnacle)."
+                        + "(Advanced → Home app, or Advanced → Remove Binnacle)."
                         : "Android shows its Home app list: pick Binnacle. The stock dash stays installed, and you can "
                         + "switch back the same way.");
         if (isDefault) s.addView(tick("Binnacle is your Home app"));
@@ -408,6 +408,9 @@ public final class SetupActivity extends Activity {
                         status.setText(failed.isEmpty() ? "Done." : "Done, except:");
                         for (String f : failed) more.addView(text(f, 15, Style.WARN));
                         if (needRestart) more.addView(text("Restart the unit to finish.", 17, Style.FG));
+                        // Name devices naturally: an iPhone set up with the old CarPlay names connects again
+                        if (todo.contains(UnitSetup.Change.BT_NAME) && failed.isEmpty())
+                            more.addView(text("If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings.", 15, Style.MUTED));
                         more.addView(buttons(new String[]{"Next"}, new Runnable[]{new Runnable() { @Override public void run() { next(); } }}));
                         focusLast();
                     }

@@ -52,7 +52,15 @@
 >   Bluetooth as a hands-free device, CarPlay call audio goes to the car over Bluetooth (car mic
 >   and echo cancelling; the dash-mic clean-up is skipped). With the "CarPlay" calling account
 >   enabled, calls are also mirrored into Android Telecom, so the car shows the caller and its
->   answer, hang-up and keypad buttons reach the iPhone as CarPlay telephony keys
+>   answer, hang-up and keypad buttons reach the iPhone as CarPlay telephony keys. A call is
+>   mirrored only if a car is connected as hands-free when it starts. Some head units' Telecom
+>   turns the screen off 5 s after a call goes active from dialling, ringing or held (Unisoc
+>   `InCallScreenOffControllerEx`), but not from answered or pulling. So calls answered on the car
+>   never go through dialling; dialled calls go dialling -> pulling -> active (the car's hands-free
+>   sees pulling as dialling); a call answered on the iPhone is answered in Telecom too
+>   (`acceptRingingCall`, with ANSWER_PHONE_CALLS), so it goes ringing -> answered -> active. For
+>   what is left (a call taken off hold, a waiting call answered on the iPhone, no permission)
+>   `CallScreenWake` turns the screen straight back on
 > - Siri's voice goes to the car too: while the car plays the head unit's music over Bluetooth,
 >   Siri and other non-call microphone streams keep Android's normal audio mode (communication
 >   mode would move the voice to the head unit's own speaker)
@@ -85,6 +93,21 @@
 >   packets only from devices on its own hotspot, judged by the device's own address; it checks
 >   and routes a request by the same path, and reads at most a short, time-limited reply when
 >   probing a discovered service
+> - When this end drops a session (a screen stream or the iAP tunnel ended), the saved session log
+>   says why, and the control connection's closing line names that cause instead of "Socket closed"
+> - A session whose iPhone has gone quiet for 20 s (its Wi-Fi off, out of range) is closed and
+>   reconnects, instead of staying "connected" with nothing coming in
+> - Music that starts before the car's Bluetooth audio has connected is held for as long as the
+>   dash stays paired with a car (it used to play on the dash's own speaker after 20 s, which can't
+>   be heard in the car), and released the moment the car link is back. Meanwhile it asks the
+>   dash's Bluetooth to connect phone audio and music to the paired car every 10 s, up to 12 times
+>   (`CarBluetoothRetry`: after a sleep Android tries the car only once)
+> - A session started before CarPlay has a screen (the dash's auto-connect) keeps reading the
+>   iPhone's video, decoding it offscreen until a screen is attached, instead of holding the first
+>   picture and stalling the stream, which the iPhone gave up on: the session reset the moment
+>   CarPlay was first shown
+> - The saved session log says why the event connection closed (the iPhone closed it, or a read
+>   failed), and marks a jump of the dash's clock, so a clock change can't fake or hide a gap
 > - With Debug logs off, the saved session log keeps no personal data: iAP2 messages keep only
 >   their header line (no callers, contacts, now playing, Bluetooth devices or location) and
 >   hardware addresses keep only their last byte
@@ -94,6 +117,17 @@
 > - The CarPlay Wi-Fi Direct passphrase is random (20 characters, made once per install and kept in
 >   the app's private storage) instead of 8 hex digits derived from the MFi certificate; the iPhone
 >   gets it over iAP2 each session as before, and the network name is unchanged
+> - New installs name the CarPlay Wi-Fi Direct network `DIRECT-Binnacle-xxxx` (the same 4 hex
+>   digits from the MFi certificate) instead of `DIRECT-xcertplayxxxx`, and the car shows as
+>   "Binnacle" instead of "xcertplay" in the iPhone's CarPlay settings (iAP2 and AirPlay names; the
+>   wired-only pairing label stays xcertplay); an install set up by an
+>   earlier build (a saved passphrase, or updated in place) keeps the old names, so its iPhone still
+>   knows the network. The choice is saved once; to undo, revert this change and clear the CarPlay
+>   app's data (the iPhone then just joins the name it is told next session)
+> - An earlier install moves to the Binnacle names when the dash's Android Bluetooth is named
+>   "CarPlay" (Binnacle's Unit setup: *Name devices naturally*), and back to the old names when it
+>   is "A007" again; read at each session start, once the Binnacle dash has linked up with it. The
+>   iPhone then needs to forget the car and reconnect
 > - At most 8 saved AirPlay pairings (oldest dropped), since pair-setup uses a fixed PIN
 > - Calls mirrored to the car fall back to the plain Bluetooth link when Telecom refuses them or
 >   the car ends a call the phone kept, and a car-dialled call hung up before the iPhone reported
@@ -118,12 +152,54 @@
 > - Wireless CarPlay doesn't start when the hotspot's interface can't be found (it would otherwise
 >   answer on every network), the hotspot passphrase is never written to the logs, and the
 >   decrypted control-traffic trace goes to the session log only with "Debug logs" on
+> - Wireless CarPlay doesn't announce its `_airplay._tcp` service up front: Android's NSD can't
+>   keep it to the hotspot, so it also reached a home Wi-Fi the unit stayed on, with a new
+>   deviceid (the Wi-Fi Direct BSSID) every session, and AirPlay clients there (Music Assistant)
+>   kept adding a new speaker. The iPhone gets the address and port over iAP2; the service is
+>   published only if the iPhone hasn't connected 10 s after it first gets the Wi-Fi details, and
+>   withdrawn as soon as it opens a connection. The fallback is skipped unless the hotspot is the
+>   only network the unit is on: on a dash also on home Wi-Fi, fallbacks in failed bring-ups still
+>   added a new speaker each time (Dec 2026). The session log says which happened, how long the
+>   iPhone took, and why a fallback was held back. While published, the networks are checked every
+>   second and the service is withdrawn for good if the unit joins another one
 > - Video colours converted in the app's own shader (GL_EXT_YUV_target) using the range and
 >   matrix the phone's stream declares, for GPUs that treat every decoded picture as BT.601 TV
 >   range (light-mode whites and pastels clipped); falls back to direct rendering without the
 >   extension, or with the `video_colour_conversion` preference set to false
 > - Labelled "CarPlay" (was "xcertplay"), so Android's update screen and the app list name it
 >   the way the dash does
+> - Route guidance (Settings → Vehicle → Navigation, on by default since car tests on 27-30 Nov 2026):
+>   declares an iAP2 RouteGuidanceDisplayComponent on the Wi-Fi tunnel's (or a wired link's)
+>   identification and starts route guidance with its ID. The session log gets a short
+>   `route state=` line per state change; the full decode of each RouteGuidanceUpdate (0x5201) and
+>   ManeuverUpdate (0x5202), which names the destination and roads, only with "Debug logs" on.
+>   If the iPhone rejects the component, the identification is offered again without it
+> - Route to the dash (embedding API 3): with route guidance on, the route's distance left (and
+>   time left, ETA and destination when the iPhone sends them) goes to the embedding app as
+>   message 5 whenever it changes, and "none" when the route or the session ends. A route that
+>   stops for any reason but arrival stays for 3 s first, so a reroute (Apple Maps sends "no route"
+>   for about half a second) doesn't blink. Apple Maps sends route guidance; Waze sent none in a
+>   car test (27 Nov 2026)
+> - Which look (dark or light) CarPlay is asked for at each connection goes to the session log
+> - Embedding API 4: `setDarkMode(dark)` lets the embedding app set CarPlay's look; it then wins
+>   over Android's night mode (locked on, on the Tesla A007 dash) until the app restarts
+> - Embedding API 5: the route message also carries the next turn (the distance to it as the
+>   iPhone shows it, its maneuver type, description and the road after it), read from the
+>   route guidance maneuver updates, for the embedding app's next-turn card
+> - Embedding API 6: message 6 tells the embedding app that CarPlay's picture is drawn on the
+>   surface it attached last (once per attach), so it can keep a cover over a newly shown view
+>   until then instead of showing the empty surface as black (car, 9 Dec: half a second of black
+>   when CarPlay was shown after a hidden auto-connect)
+> - The route message's "no route" carries `arrived` when Apple Maps ended the route at its
+>   destination (route state 2; it is sent at once, without the 3 s reroute hold), so the
+>   embedding app can say "Arrived" for a moment instead of the card just going (1.4.29)
+> - Dropping a closed controller sets a new connection stage first, as every other teardown does,
+>   so an embedding app never sees the old "active" stage after the session has gone
+> - A play key sent through the iAP2 media remote (Android's media session, e.g. the car's
+>   Bluetooth play) reaches the iPhone only while CarPlay is up and the screen is on (pause, next
+>   and previous as before): on 11 Dec 2026 a play key sent over the Bluetooth-only
+>   link, after CarPlay had ended and as the car went to sleep, started music on the iPhone's
+>   own speaker in the owner's pocket
 
 ## Features
 

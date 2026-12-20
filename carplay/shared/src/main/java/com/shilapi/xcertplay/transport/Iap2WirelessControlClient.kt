@@ -30,6 +30,8 @@ class Iap2WirelessControlClient(
         onStopped: () -> Unit = {},
         onIncoming: (Iap2Frame) -> Unit = {},
         onProgress: (String) -> Unit = {},
+        /** After each Wi-Fi configuration (0x5703) or CarPlay start (0x4301) sent: the phone has the network. */
+        onWirelessDetailsSent: () -> Unit = {},
     ): Iap2WirelessControlResult {
         require(identification.wireless != null) {
             "Wireless control requires an Iap2IdentificationConfig with wireless transport"
@@ -55,18 +57,19 @@ class Iap2WirelessControlClient(
         } else {
             deadlineAfter(bringUpTimeoutMillis)
         }
-        Iap2IdentificationClient(session).identify(
+        val accepted = Iap2IdentificationClient(session).identify(
             controlIdentification,
             requireRemaining(bringUpDeadlineNanos),
+            onProgress,
         )
-        onProgress("iap2 identification accepted")
+        onProgress("iap2 identification accepted" + if (accepted.routeGuidanceEnabled) " with route guidance" else "")
         var stage = Iap2WirelessControlStage.IDENTIFIED
 
         mfi.run(session, requireRemaining(bringUpDeadlineNanos), onProgress)
         stage = Iap2WirelessControlStage.AUTHENTICATED
         onProgress("iap2 authentication accepted")
 
-        for (subscription in Iap2WiredControlClient.subscriptions()) {
+        for (subscription in Iap2WiredControlClient.subscriptions(accepted.routeGuidanceComponentId())) {
             sendDuringBringUp(subscription, bringUpDeadlineNanos)
         }
         stage = Iap2WirelessControlStage.SUBSCRIBED
@@ -162,6 +165,7 @@ class Iap2WirelessControlClient(
                                 preTransportWiFiConfigurationsSent++
                             }
                             onProgress("iap2 tx=0x5703 accessory-wifi-configuration")
+                            onWirelessDetailsSent()
                         }
                     }
 
@@ -171,6 +175,7 @@ class Iap2WirelessControlClient(
                         stage = later(stage, Iap2WirelessControlStage.CARPLAY_START_SENT)
                         carPlayStartSessionsSent++
                         onProgress("iap2 tx=0x4301 carplay-start-session")
+                        onWirelessDetailsSent()
                     }
 
                     WIRELESS_CARPLAY_UPDATE -> {
@@ -208,6 +213,7 @@ class Iap2WirelessControlClient(
                             onProgress(
                                 "iap2 tx=0x5703 post-transport accessory-wifi-configuration",
                             )
+                            onWirelessDetailsSent()
                         }
                     }
 

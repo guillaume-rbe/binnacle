@@ -28,7 +28,7 @@ import android.view.ViewOutlineProvider;
 import java.util.Collections;
 
 /**
- * EXPERIMENTAL in-dash forward camera (Dash settings -> "Camera in the dash", off by default).
+ * EXPERIMENTAL in-dash forward camera (Camera → Front camera → In the dash, off by default).
  * Opens the first Camera2 device (what the stock com.xbs.frontcam opens) into the centre window
  * with the auto-exposure frame rate LOCKED at 30 fps (the stock app leaves it at [5,30], so it can
  * drop in the dark). Frames go through FramePacer, which shows each one for exactly two refreshes

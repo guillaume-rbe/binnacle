@@ -23,6 +23,12 @@ import java.nio.charset.StandardCharsets;
  * ones (owner OK 8 Nov) are the only ones that use root (su 0). Blocking: call off the main thread.
  */
 final class LocalShell {
+    /**
+     * CarPlay's permission to answer calls, granted by CARPLAY_CALLS_ON; read by UnitSetup's status.
+     * Not a compile-time constant, so the name stays in this class's code only (the guards allow it
+     * here and nowhere else, beside the call-state message ban).
+     */
+    static final String ANSWER_CALLS = "android.permission.ANSWER_PHONE_CALLS".trim();
 
     /** The only commands the dash may run. */
     enum Command {
@@ -62,8 +68,15 @@ final class LocalShell {
          */
         SCREENSHOT("mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK"),
         XCERTPLAY_LOCATION("appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK"),
-        /** The Wi-Fi icon only: scanning on and Wi-Fi itself on, so the saved home network is joined. */
-        WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && echo BINNACLE_OK"),
+        /** CarPlay may answer calls, once, on a dash whose CarPlay calls predate it (UnitSetup.addAnswerPermission, owner OK 19 Dec). */
+        CARPLAY_ANSWER("pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK"),
+        /**
+         * The Wi-Fi icon only: scanning on, Wi-Fi itself on, then one scan (IWifiManager
+         * startScan(String), transaction 20 on Android 10; owner OK 5 Dec), so the saved home
+         * network is found and joined alongside CarPlay instead of waiting minutes for Android's
+         * own next scan ("not in range" at home, 5 Dec).
+         */
+        WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK"),
         /**
          * Unit setup (owner OK 8 Nov: a new user should get the owner's setup without adb, root
          * allowed). The only root (su 0) commands the dash has; each is opt-in in setup or
@@ -104,15 +117,46 @@ final class LocalShell {
         /** Android's own Bluetooth on beside the stock module, for wireless CarPlay. After a restart. */
         ANDROID_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK"),
         ANDROID_BT_OFF("su 0 setprop persist.car.use_system_bt '' && echo BINNACLE_OK"),
+        /**
+         * The stock Bluetooth module (Goodocom, used by ZLink and the stock phone screens) off, so
+         * only Android Bluetooth shows to phones: the stock bt_sdk script then leaves it unloaded.
+         * After a restart. Undo: both on again (Restore ZLink).
+         */
+        STOCK_BT_OFF("su 0 setprop persist.car.use_system_bt 1 && echo BINNACLE_OK"),
+        STOCK_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK"),
+        /**
+         * Restarts the unit (Android's own reboot, shell user), to finish a Unit setup change that
+         * needs one, after the user confirms (owner, 3 Dec). Detached and two seconds later, so the
+         * marker gets back first.
+         */
+        RESTART("command -v svc >/dev/null && (nohup sh -c 'sleep 2; svc power reboot' </dev/null >/dev/null 2>&1 &) && echo BINNACLE_OK"),
         /** Bluetooth absolute volume off: the car's stuck at 0 and audio was silent. After a restart. */
         BT_VOLUME_FIX_ON("su 0 setprop persist.bluetooth.disableabsvol true && echo BINNACLE_OK"),
         BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK"),
         /**
          * CarPlay calls: xcertplay may place calls, its calling account on and the default, and
-         * Android's own in-call screen off (it covered the dash). Undo: all four back.
+         * Android's own in-call screen off (it covered the dash). Undo: all four back. Also lets it
+         * answer phone calls (owner OK 19 Dec): a call answered on the iPhone is answered in Telecom
+         * too, so the firmware's 5 s in-call screen-off doesn't fire; skipped on an older CarPlay
+         * that doesn't ask for it.
          */
-        CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK"),
-        CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK");
+        CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && (pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK"),
+        CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && (pm revoke com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && echo BINNACLE_OK"),
+        /**
+         * Background starts (owner, 7 Dec): the unit's power manager refuses to start an app in the
+         * background unless /data/system/appPowerSaveConfig.xml lists it, so the logger's autostart and
+         * the dash's bind to CarPlay are refused (`in 2ndlaunch black list ... denyed`). ON adds one line
+         * for the app, the same as the owner's unit has (copied from xcertplay's, secondarylaunch=2),
+         * after saving the first copy as appPowerSaveConfig.xml.binnacle-bak; OFF removes that one line.
+         * Each writes over the file in place (cat >), so its owner, mode and SELinux label stay, and
+         * only when the result has exactly one line more (or less; grep -c ^ also counts a last line with no newline). Read at the unit's next start.
+         * POWER_STATUS: which of the two apps the file lists. Root (the file is system-only).
+         */
+        POWER_STATUS("su 0 grep -o -e name=.app.binnacle.logger. -e name=.com.shilapi.xcertplay. /data/system/appPowerSaveConfig.xml; echo BINNACLE_OK"),
+        LOGGER_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"app.binnacle.logger\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK"),
+        LOGGER_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F || exit 0; grep -v name=.app.binnacle.logger. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK"),
+        CARPLAY_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"com.shilapi.xcertplay\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK"),
+        CARPLAY_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F || exit 0; grep -v name=.com.shilapi.xcertplay. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK");
 
         final String shell;
         Command(String shell) { this.shell = shell; }

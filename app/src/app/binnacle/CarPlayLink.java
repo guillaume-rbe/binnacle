@@ -17,14 +17,15 @@ import android.view.MotionEvent;
 import android.view.Surface;
 
 /**
- * The link to xcertplay's CarPlay service (CarPlayEmbedService, ICarPlayEmbed API 2), so CarPlay
+ * The link to xcertplay's CarPlay service (CarPlayEmbedService, ICarPlayEmbed API 2; 4 for the
+ * dark-mode call), so CarPlay
  * can be drawn in the dash's own window. It never reaches the car: xcertplay is an app on the
  * unit, and this class only binds that one service (fixed package and class) and makes the fixed
  * calls below. State comes back on a Messenger this class only receives on, like the CAN feed.
  *
  * Plain Binder calls, no AIDL (the guards allow no binder stubs): each call writes the interface
  * token and its arguments in the order AIDL uses, and call() refuses any code but TX_VERSION ..
- * TX_SIZES. The service is protected by a signature permission, so this works only when xcertplay
+ * TX_DARK. The service is protected by a signature permission, so this works only when xcertplay
  * is signed with the same key as the dash; otherwise binding fails and the dash opens xcertplay's
  * own screen as before.
  */
@@ -39,6 +40,13 @@ final class CarPlayLink implements ServiceConnection {
         void onVideoLayout(int[] video);
         /** What the iPhone is playing, or null for nothing (also when the link is lost). */
         void onNowPlaying(NowPlaying now);
+        /**
+         * The route the iPhone is guiding to, or null for none (xcertplay API 3; issue #180);
+         * [arrived] on a null that ended it at its destination.
+         */
+        void onRoute(Route route, boolean arrived);
+        /** CarPlay's picture is drawn on the surface attached last (xcertplay API 6). */
+        void onPicture();
     }
 
     static final int STATE_IDLE = 0, STATE_NEEDS_SETUP = 1, STATE_CONNECTING = 2, STATE_STREAMING = 3,
@@ -49,10 +57,17 @@ final class CarPlayLink implements ServiceConnection {
     private static final String SERVICE = "com.shilapi.xcertplay.CarPlayEmbedService";
     private static final String DESCRIPTOR = "com.shilapi.xcertplay.embed.ICarPlayEmbed";
     private static final int API_VERSION = 2;
-    /** ICarPlayEmbed transaction codes (FIRST_CALL_TRANSACTION + position), fixed by API 2. */
+    /** ICarPlayEmbed transaction codes (FIRST_CALL_TRANSACTION + position), fixed by API 2 (11: API 4). */
     private static final int TX_VERSION = 1, TX_LISTENER = 2, TX_ATTACH = 3, TX_DETACH = 4, TX_TOUCH = 5,
-            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10;
-    private static final int MSG_STATE = 1, MSG_HOST_UI = 2, MSG_LAYOUT = 3, MSG_NOW_PLAYING = 4;
+            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11;
+    /** The first xcertplay API with setDarkMode (TX_DARK). */
+    private static final int API_DARK = 4;
+    /** The first xcertplay API that says when the picture is drawn (MSG_PICTURE). */
+    private static final int API_PICTURE = 6;
+    /** The bound xcertplay's API version, or 0 while unbound. */
+    private int apiVersion;
+    private static final int MSG_STATE = 1, MSG_HOST_UI = 2, MSG_LAYOUT = 3, MSG_NOW_PLAYING = 4, MSG_ROUTE = 5,
+            MSG_PICTURE = 6;
 
     private final Context context;
     private final Listener listener;
@@ -81,14 +96,33 @@ final class CarPlayLink implements ServiceConnection {
                     listener.onCarPlayState(state, stage);
                 } else if (m.what == MSG_HOST_UI) {
                     listener.onHostUi();
+                } else if (m.what == MSG_PICTURE) {
+                    listener.onPicture();
                 } else if (m.what == MSG_LAYOUT) {
                     int[] video = m.peekData() != null ? m.peekData().getIntArray("video") : null;
                     listener.onVideoLayout(video != null && video.length == 4 ? video : new int[0]);
                 } else if (m.what == MSG_NOW_PLAYING) {
                     listener.onNowPlaying(m.arg1 == 1 && m.peekData() != null ? nowPlaying(m.peekData()) : null);
+                } else if (m.what == MSG_ROUTE) {
+                    android.os.Bundle d = m.peekData();
+                    long metres = d != null ? d.getLong("distance", -1) : -1;
+                    // arg1 0 = none; "arrived" when it ended at its destination (CarPlay 1.4.29 on)
+                    listener.onRoute(m.arg1 == 1 && metres >= 0
+                            ? new Route(metres, turn(d), d.getLong("remaining", -1), d.getLong("eta", -1),
+                                    d.getString("destination"))
+                            : null,
+                            m.arg1 != 1 && d != null && d.getBoolean("arrived", false));
                 }
             }
         });
+    }
+
+    /** The next turn in a route message (xcertplay API 5), or null when it has none. */
+    private static Route.Turn turn(android.os.Bundle d) {
+        String distance = d.getString("turnDistance");
+        if (distance == null || distance.isEmpty()) return null;
+        return new Route.Turn(distance, d.getString("turnUnits"), d.getInt("turnType", -1),
+                d.getString("turnText"), d.getString("turnRoad"));
     }
 
     /** The cover xcertplay sent last; it sends each cover once, so it is kept here by its id. */
@@ -188,6 +222,7 @@ final class CarPlayLink implements ServiceConnection {
         }
         bound = false;
         binder = null;
+        apiVersion = 0;
         state = STATE_IDLE;
         try { context.unbindService(this); } catch (RuntimeException ignored) { }
         listener.onLinkChanged(false);
@@ -207,6 +242,7 @@ final class CarPlayLink implements ServiceConnection {
         int version = version();
         // Newer APIs only add calls at the end, so any version from ours up is fine. A failed call
         // (-1) is worth another try; only an older xcertplay is refused for good.
+        apiVersion = 0;
         if (version < API_VERSION) {
             Log.i(TAG, "CarPlay link: xcertplay API " + version + ", need " + API_VERSION + " or later");
             if (version >= 0) refused = true;
@@ -216,15 +252,21 @@ final class CarPlayLink implements ServiceConnection {
             listener.onLinkChanged(false);
             return;
         }
+        apiVersion = version;
         Parcel d = token();
         d.writeInt(1);                      // non-null Messenger
         receiver.writeToParcel(d, 0);
         call(TX_LISTENER, d, false);
+        // CarPlay takes the dash's look, not Android's night mode (locked on, on this unit); the
+        // dash rebuilds and binds afresh on each theme change (a change while it is stopped at its
+        // next start), so this covers those too
+        setDark(!Style.light);
         listener.onLinkChanged(true);
     }
 
     @Override public void onServiceDisconnected(ComponentName name) {
         keysDown.clear();
+        apiVersion = 0;
         binder = null;
         state = STATE_IDLE;
         listener.onLinkChanged(false);
@@ -304,6 +346,19 @@ final class CarPlayLink implements ServiceConnection {
 
     void start() { call(TX_START, token(), false); }
 
+    /** True when xcertplay tells us once its picture is drawn (onPicture), so a cover can wait for it. */
+    boolean reportsPicture() {
+        return apiVersion >= API_PICTURE;
+    }
+
+    /** Asks CarPlay for the dark or light look (xcertplay API 4 and later; older ones keep their own). */
+    void setDark(boolean dark) {
+        if (apiVersion < API_DARK) return;
+        Parcel d = token();
+        d.writeInt(dark ? 1 : 0);
+        call(TX_DARK, d, true);
+    }
+
     void disconnect() { call(TX_DISCONNECT, token(), false); }
 
     void openSettings() { call(TX_SETTINGS, token(), false); }
@@ -337,7 +392,7 @@ final class CarPlayLink implements ServiceConnection {
 
     /** The one Binder call: only ICarPlayEmbed codes, on xcertplay's service. */
     private boolean binderCall(int txn, Parcel data, Parcel reply, boolean oneway) {
-        if (txn < TX_VERSION || txn > TX_SIZES) throw new IllegalArgumentException("not an ICarPlayEmbed call");
+        if (txn < TX_VERSION || txn > TX_DARK) throw new IllegalArgumentException("not an ICarPlayEmbed call");
         IBinder b = binder;
         if (b == null) return false;
         try {

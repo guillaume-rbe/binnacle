@@ -13,8 +13,11 @@ import android.view.Surface
 import com.shilapi.xcertplay.embed.ICarPlayEmbed
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
 import com.shilapi.xcertplay.media.CarPlayNowPlayingFeed
+import com.shilapi.xcertplay.media.CarPlayRouteFeed
+import com.shilapi.xcertplay.iap2.message.Iap2Route
 import android.os.Message
 import android.os.Messenger
+import com.shilapi.xcertplay.network.markDashLinked
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -48,15 +51,24 @@ class CarPlayEmbedService : Service() {
     private var artSeq = 0
     private var sentArtId = -1                          // the cover this listener already has
     private var nowPlayingSent = false
+    private var route: Iap2Route? = null
+    private var routeSent: Iap2Route? = null
+    private var routeSentOnce = false
+    private var routeArrived = false                    // the null in route ends it at its destination
 
     override fun onCreate() {
         super.onCreate()
         session.init(this)
         session.register(client)
         CarPlayNowPlayingFeed.observe { next -> mainHandler.post { onNowPlaying(next) } }
+        CarPlayRouteFeed.observe { next, arrived -> mainHandler.post { route = next; routeArrived = arrived; publishRoute() } }
     }
 
-    override fun onBind(intent: Intent?): IBinder = binder
+    override fun onBind(intent: Intent?): IBinder {
+        // the dash (same key) linked up: CarPlay's names may now follow its Bluetooth name
+        markDashLinked(this)
+        return binder
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         // The client went away without detaching: let go of its surface and listener.
@@ -66,6 +78,7 @@ class CarPlayEmbedService : Service() {
 
     override fun onDestroy() {
         CarPlayNowPlayingFeed.observe(null)
+        CarPlayRouteFeed.observe(null)
         dropClient("embed service destroyed")
         session.unregister(client)
         super.onDestroy()
@@ -83,6 +96,8 @@ class CarPlayEmbedService : Service() {
                 lastLayout = null
                 sentArtId = -1
                 nowPlayingSent = false
+                routeSent = null
+                routeSentOnce = false
                 if (next != null) {
                     val death = IBinder.DeathRecipient { onMain { dropClient("embedding client died") } }
                     try {
@@ -94,6 +109,7 @@ class CarPlayEmbedService : Service() {
                     }
                     publishState()
                     publishNowPlaying()
+                    publishRoute()
                 }
             }
         }
@@ -118,6 +134,10 @@ class CarPlayEmbedService : Service() {
                 )
                 publishState()
             }
+        }
+
+        override fun setDarkMode(dark: Boolean) {
+            onMain { session.setHostNightMode(dark) }
         }
 
         override fun detachSurface() {
@@ -201,6 +221,19 @@ class CarPlayEmbedService : Service() {
         override fun onConnectionStage(stage: String) = publishState()
         override fun onScreenStreamsChanged() = publishState()
         override fun onSessionChanged() = publishState()
+
+        /**
+         * What 6 (API 6): CarPlay's picture is now drawn on the surface this client attached last,
+         * so a cover it keeps over a newly shown view can go. Sent once per attach.
+         */
+        override fun onPictureShown(type: Int, surface: Surface) {
+            if (type != CarPlaySession.SCREEN_TYPE_MAIN || surface !== this@CarPlayEmbedService.surface) return
+            try {
+                listener?.send(Message.obtain(null, MSG_PICTURE))
+            } catch (error: RemoteException) {
+                Log.w(TAG, "embedding client unreachable", error)
+            }
+        }
 
         override fun onHostUiRequested(): Boolean {
             // Only a client that is showing CarPlay decides what the car-maker tile does.
@@ -320,6 +353,44 @@ class CarPlayEmbedService : Service() {
         }
     }
 
+    /**
+     * The route the iPhone is guiding to (issue #180): what 5, arg1 1 = a route (data: long
+     * "distance" metres left, and when known long "remaining" seconds left, long "eta" seconds
+     * since 1970, string "destination"; API 5: the next turn as strings "turnDistance" ("300"),
+     * "turnUnits" ("m"), "turnText" and "turnRoad" and int "turnType", see Iap2Turn), arg1 0 =
+     * none (data: boolean "arrived" true when the route ended at its destination, so the dash can
+     * say so; older clients ignore it). Sent when it changes.
+     */
+    private fun publishRoute() {
+        val target = listener ?: return
+        val now = route
+        if (routeSentOnce && now == routeSent) return
+        if (!routeSentOnce && now == null) return
+        val data = android.os.Bundle()
+        if (now != null) {
+            data.putLong("distance", now.distanceMetres)
+            now.timeRemainingSeconds?.let { data.putLong("remaining", it) }
+            now.etaEpochSeconds?.let { data.putLong("eta", it) }
+            now.destination?.let { data.putString("destination", it) }
+            now.nextTurn?.let { turn ->
+                data.putString("turnDistance", turn.distance)
+                data.putString("turnUnits", turn.units)
+                turn.type?.let { data.putInt("turnType", it) }
+                turn.description?.let { data.putString("turnText", it) }
+                turn.road?.let { data.putString("turnRoad", it) }
+            }
+        } else if (routeArrived) {
+            data.putBoolean("arrived", true)
+        }
+        try {
+            target.send(Message.obtain(null, MSG_ROUTE, if (now != null) 1 else 0, 0).apply { this.data = data })
+            routeSent = now
+            routeSentOnce = true
+        } catch (error: RemoteException) {
+            Log.w(TAG, "embedding client unreachable", error)
+        }
+    }
+
     /** The iPhone's cover scaled to fit 256 px and re-encoded, so it stays well inside a binder call. */
     private fun smallCover(data: ByteArray): ByteArray? = runCatching {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -366,6 +437,8 @@ class CarPlayEmbedService : Service() {
 
     private fun dropClient(reason: String) {
         releaseSurface(reason)
+        // the client's look goes with it: xcertplay's own screen follows Android's night mode again
+        session.clearHostNightMode()
         listenerDeath?.let { death -> runCatching { listener?.binder?.unlinkToDeath(death, 0) } }
         listenerDeath = null
         listener = null
@@ -408,11 +481,13 @@ class CarPlayEmbedService : Service() {
 
     companion object {
         private const val TAG = "xcertplay-embed"
-        const val API_VERSION = 2
+        const val API_VERSION = 6
         const val MSG_STATE = 1
         const val MSG_HOST_UI = 2
         const val MSG_LAYOUT = 3
         const val MSG_NOW_PLAYING = 4
+        const val MSG_ROUTE = 5
+        const val MSG_PICTURE = 6
         private const val COVER_PX = 256
         private const val MAX_SIZE = 8192
         private const val MAX_DECLARED_SIZES = 4

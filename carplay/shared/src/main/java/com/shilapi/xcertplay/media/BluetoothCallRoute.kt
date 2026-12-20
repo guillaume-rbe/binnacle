@@ -214,7 +214,8 @@ internal object BluetoothCallRoute {
         receiver = next
     }
 
-    private fun handsFreeCarConnected(): Boolean = try {
+    /** A car is connected to this unit's Bluetooth as a hands-free device. Shared with [CarPlayTelecom]. */
+    fun handsFreeCarConnected(): Boolean = try {
         @Suppress("DEPRECATION")
         val adapter = BluetoothAdapter.getDefaultAdapter()
         adapter != null && adapter.isEnabled &&

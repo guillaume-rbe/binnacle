@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -24,7 +25,7 @@ public class RightPanelView extends View {
         void onDock(int index);
         /** The small network icon was tapped. */
         void onNetIcon();
-        /** A dock button held (~0.6 s): CarPlay's hides CarPlay and keeps it running. */
+        /** A dock button held (~0.6 s): CarPlay's makes CarPlay full screen. */
         void onDockHold(int index);
     }
 
@@ -43,10 +44,10 @@ public class RightPanelView extends View {
     private final Paint tileEdge = Style.stroke(Style.LINE, 1.5f);
     private final Paint noteFill = Style.fill(Style.PANEL);
     private final Paint lbl = Style.label(Style.T_LABEL);
-    private final Paint big = Style.text(Style.DISPLAY, Style.T_BATTERY, Style.FG, Paint.Align.RIGHT);
+    private final Paint big = Style.text(Style.DISPLAY, Style.T_BATTERY, Style.FG, Paint.Align.LEFT);
     private final Paint mid = Style.text(Style.DISPLAY, Style.T_TEMP, Style.FG, Paint.Align.LEFT);
     private final Paint small = Style.text(Style.BODY, Style.T_SMALL, Style.MUTED, Paint.Align.LEFT);
-    private final Paint pctP = Style.text(Style.DISPLAY, Style.T_PCT, Style.FG, Paint.Align.RIGHT);
+    private final Paint pctP = Style.text(Style.DISPLAY, Style.T_PCT, Style.FG, Paint.Align.LEFT);
     private final Paint cellsEdge = Style.stroke(Style.LINE, 2);
     private final Paint fill = Style.fill(Style.GOOD);
     private final Paint dockBg = Style.fill(Style.PANEL2);
@@ -132,47 +133,82 @@ public class RightPanelView extends View {
         if (estimated) soc = lastSoc();
         else if (!app.isDemo()) rememberSoc(soc);
         boolean charging = car.charging;
-        Style.size(lbl, Style.T_LABEL);
-        lbl.setColor(charging ? Style.ACCENT : Style.MUTED);
-        c.drawText(charging ? "CHARGING" : "BATTERY", X0 + 15, 146, lbl);
-        lbl.setColor(Style.MUTED);
+        // the big % on the left, no label, like the car's own screen (the owner, 30 Nov); charging
+        // shows in its colour and the bar's sweep
         String pct = soc < 0 ? "--" : String.valueOf(soc);
+        int pctColour = charging ? Style.ACCENT : Style.FG;
+        big.setColor(pctColour);
+        pctP.setColor(pctColour);
         Style.size(pctP, Style.T_PCT);
         float pw = soc < 0 ? 0 : pctP.measureText("%");
-        if (soc >= 0) c.drawText("%", X1 - 15, 160, pctP);
         Style.size(big, Style.T_BATTERY);
-        Style.fit(big, pct, X1 - 15 - pw - (X0 + 15 + lbl.measureText("BATTERY") + 10));
-        c.drawText(pct, X1 - 15 - pw, 160, big);
+        Style.fit(big, pct, X1 - X0 - 30 - pw);
+        float nx = X0 + 15;
+        c.drawText(pct, nx, 160, big);
+        if (soc >= 0) c.drawText("%", nx + big.measureText(pct) + 3, 160, pctP);
 
-        r.set(X0 + 15, 174, X1 - 15, 202);
-        cellsEdge.setColor(Style.light ? 0xffa9b3bf : Style.LINE);   // without the tile, light needs a firmer edge
-        c.drawRoundRect(r, 6, 6, cellsEdge);
-        if (soc > 0) {
-            float inner = r.width() - 8;
-            fill.setColor(charging ? Style.ACCENT : soc <= 10 ? Style.BAD : soc <= 20 ? Style.WARN : Style.GOOD);
-            r.set(r.left + 4, r.top + 4, r.left + 4 + inner * Math.min(100, soc) / 100f, r.bottom - 4);
-            c.drawRoundRect(r, 3, 3, fill);
-            if (charging) drawChargeSweep(c, r);
-        }
         String line = null;
-        int carRange;
+        int carRange = soc >= 0 && !estimated ? carRange(moves) : -1;   // as before: not while estimated
+        boolean low = false;
+        int arrival = -1;
         if (estimated && soc >= 0) {
-            line = "Estimated";                           // quiet (the owner): no colour, no time
-        } else if (soc >= 0 && (carRange = carRange(moves)) >= 0) {
+            line = "Estimated";                           // quiet (the owner): no colour, no time; before the route, so a saved % stays marked
+        } else if (route != null) {
+            // a CarPlay route (issue #180): the distance left and, on short trips with a live %,
+            // the % at arrival from the same km-per-% as the range below, also marked on the bar
+            // (the owner, 30 Nov: "Destination · 4.2 km · 49%")
+            double km = route.distanceM / 1000.0;
+            line = "Destination · " + Route.distanceText(Units.distance(app, km)) + " " + Units.distLabel(app);
+            double kmPerPercent = carRange >= 0 && soc > 0
+                    ? (Units.carMiles(car) ? carRange * Units.KM_PER_MILE : carRange) / (double) soc
+                    : fullRangeKm() / 100.0;
+            arrival = charging ? -1 : Route.arrivalPercent(soc, km, kmPerPercent);
+            if (arrival >= 0) {
+                line += " · " + arrival + "%";
+                low = arrival <= 10;
+            }
+        } else if (carRange >= 0) {
             // the car's own range where jhmail carries it (issue #91), in place of the estimate
             line = Units.carDistance(app, carRange) + " " + Units.distLabel(app);
         } else if (soc >= 0) {
             int full = fullRangeKm();
             if (full > 0) line = "≈ " + Math.round(Units.distance(app, full * soc / 100.0)) + " " + Units.distLabel(app) + " est.";
         }
+        r.set(X0 + 15, 174, X1 - 15, 202);
+        cellsEdge.setColor(Style.light ? 0xffa9b3bf : Style.LINE);   // without the tile, light needs a firmer edge
+        c.drawRoundRect(r, 6, 6, cellsEdge);
+        if (soc > 0) {
+            float inner = r.width() - 8, left = r.left + 4;
+            fill.setColor(charging ? Style.ACCENT : soc <= 10 ? Style.BAD : soc <= 20 ? Style.WARN : Style.GOOD);
+            r.set(left, r.top + 4, left + inner * Math.min(100, soc) / 100f, r.bottom - 4);
+            c.drawRoundRect(r, 3, 3, fill);
+            if (charging) drawChargeSweep(c, r);
+            if (arrival >= 0 && arrival < soc) drawArrival(c, r, left + inner * arrival / 100f);
+        }
         if (line != null) {
             Style.size(small, Style.T_SMALL);
             Style.fit(small, line, X1 - X0 - 30);
-            small.setColor(charging ? Style.ACCENT : Style.MUTED);
+            small.setColor(charging ? Style.ACCENT : low ? Style.WARN : Style.MUTED);
             c.drawText(line, X0 + 15, 232, small);
             small.setColor(Style.MUTED);
         }
     }
+
+    /**
+     * The route's arrival % on the bar: the part the trip will use is dimmed, with a tick where the
+     * battery should be on arrival.
+     */
+    private void drawArrival(Canvas c, RectF bar, float x) {
+        c.save();
+        c.clipRect(x, bar.top, bar.right, bar.bottom);
+        arrivalShade.setColor(Style.light ? 0x8cffffff : 0x8c000000);
+        c.drawRoundRect(bar, 3, 3, arrivalShade);
+        c.restore();
+        arrivalTick.setColor(Style.FG);
+        c.drawRect(x - 1.5f, bar.top - 4, x + 1.5f, bar.bottom + 4, arrivalTick);
+    }
+
+    private final Paint arrivalShade = new Paint(Paint.ANTI_ALIAS_FLAG), arrivalTick = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * Charging: a soft band of light sweeps along the filled part of the bar, start to tip, every
@@ -246,6 +282,15 @@ public class RightPanelView extends View {
     }
 
     private int fullRangeKm() { return app.fullRangeKm(); }
+
+    /** The route CarPlay is guiding to (issue #180), or null. */
+    private Route route;
+
+    void setRoute(Route next) {
+        if (next == null && route == null) return;
+        route = next;
+        invalidate();
+    }
 
     /** jhmail is the car's range on this car (seen once since the dash started): kept from then on. */
     private boolean jhmailIsRange;
@@ -334,6 +379,23 @@ public class RightPanelView extends View {
         removeCallbacks(clearNetNote);
         postDelayed(clearNetNote, busy ? NOTE_BUSY_MS : NOTE_MS);
         invalidate();
+    }
+
+    /**
+     * A note about the car in the same pill (owner, 9 Dec: say when the car's Bluetooth is on
+     * another phone; "Car isn't on CarPlay's Bluetooth"), for CAR_NOTE_MS. A Wi-Fi join or question showing keeps its place.
+     */
+    private static final long CAR_NOTE_MS = 10_000;
+
+    /** False when a Wi-Fi note has the pill: the caller says it another way. */
+    boolean carNote(String text) {
+        if (netNote != null) return false;   // a Wi-Fi note is up: its own few seconds first
+        netNote = text;
+        netBusy = netAsking = false;
+        removeCallbacks(clearNetNote);
+        postDelayed(clearNetNote, CAR_NOTE_MS);
+        invalidate();
+        return true;
     }
 
     private void drawNetNote(Canvas c) {
@@ -425,21 +487,76 @@ public class RightPanelView extends View {
         invalidate();
     }
 
+    /**
+     * The CarPlay button's state (owner, 5 Dec): the glyph is grey while not connected, breathes
+     * towards green while connecting and is green once connected; the whole button lights green
+     * only while CarPlay is on screen (setCarPlayShown).
+     */
+    static final int CARPLAY_NONE = 0, CARPLAY_CONNECTING = 1, CARPLAY_CONNECTED = 2;
+    private int carplayStatus = CARPLAY_NONE;
+    /** One pulse of the connecting CarPlay button (ms), and the redraw step while it pulses. */
+    private static final long PULSE_MS = 1400, PULSE_FRAME_MS = 50;
+    private long pulseStart;
+
+    void setCarPlayStatus(int status) {
+        if (status == carplayStatus) return;
+        carplayStatus = status;
+        pulseStart = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    /** CarPlay is on screen (in the centre: the panel is hidden while it fills the screen). */
+    private boolean carplayShown;
+
+    void setCarPlayShown(boolean on) {
+        if (on == carplayShown) return;
+        carplayShown = on;
+        invalidate();
+    }
+
+    /** The colour between a and b at t (0 to 1), channel by channel. */
+    private static int blend(int a, int b, float t) {
+        int out = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int x = (a >>> shift) & 0xff, y = (b >>> shift) & 0xff;
+            out |= Math.round(x + (y - x) * t) << shift;
+        }
+        return out;
+    }
+
+    /** The connecting CarPlay button's tint now, 0 to 1 (starts at 0, a slow breath). */
+    private float pulse() {
+        double t = (SystemClock.uptimeMillis() - pulseStart) % PULSE_MS / (double) PULSE_MS;
+        return (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * t));
+    }
+
+    private static int withAlpha(int colour, float alpha) {
+        return (colour & 0x00ffffff) | (Math.round(alpha * 255) << 24);
+    }
+
     private void drawDock(Canvas c) {
         for (int i = 0; i < DOCK_COUNT; i++) {
             dockRect(i, r);
             boolean lit = i == DOCK_CAMERA && cameraOn;
-            dockBg.setColor(i == pressed ? Style.LINE : lit ? (DOCK_COLOURS[i] & 0x00ffffff) | 0x40000000 : Style.PANEL2);
+            // CarPlay: the button lit green only while CarPlay is on screen; its glyph says the link
+            float tint = lit || (i == DOCK_PHONE && carplayShown) ? 0.25f : 0;
+            int glyph = DOCK_COLOURS[i];
+            if (i == DOCK_PHONE && carplayStatus == CARPLAY_NONE) glyph = Style.DIM;
+            else if (i == DOCK_PHONE && carplayStatus == CARPLAY_CONNECTING) {
+                glyph = blend(Style.DIM, DOCK_COLOURS[i], pulse());
+                postInvalidateDelayed(PULSE_FRAME_MS);      // only while drawn: a hidden panel stops it
+            }
+            dockBg.setColor(i == pressed ? Style.LINE : tint > 0 ? withAlpha(DOCK_COLOURS[i], tint) : Style.PANEL2);
             c.drawRoundRect(r, 12, 12, dockBg);
-            if (lit && i != focus) {
-                litEdge.setColor(DOCK_COLOURS[i]);
+            if (tint > 0 && i != focus) {
+                litEdge.setColor(withAlpha(DOCK_COLOURS[i], Math.min(1, tint * 4)));
                 c.drawRoundRect(r, 12, 12, litEdge);
             } else if (i == focus) {
                 c.drawRoundRect(r, 12, 12, focusEdge);       // no border otherwise (design 2a, 15 Nov)
             }
             float cx = r.centerX(), iy = r.top + 36, bottom = r.bottom, w = r.width();
             icon.set(cx - 21, iy - 21, cx + 21, iy + 21);
-            dockBg.setColor(DOCK_COLOURS[i]);
+            dockBg.setColor(glyph);
             c.drawRoundRect(icon, 11, 11, dockBg);
             drawDockIcon(c, i, cx, iy);
             Style.size(dockText, Style.T_DOCK);

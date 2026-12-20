@@ -13,6 +13,8 @@ internal class VideoWorkQueue<T>(capacity: Int, private val onDiscard: (T) -> Un
     private val slots = Semaphore(capacity)
     @Volatile private var closed = false
     val size: Int get() = entries.size
+    /** Every frame slot is taken: the next [frame] call waits, so the sender's stream stops being read. */
+    val framesFull: Boolean get() = slots.availablePermits() == 0
 
     fun frame(value: T): Boolean {
         while (!closed) {
@@ -45,6 +47,45 @@ internal class VideoWorkQueue<T>(capacity: Int, private val onDiscard: (T) -> Un
             if (entry.frame) slots.release()
             onDiscard(entry.value)
         }
+    }
+}
+
+/**
+ * Whether a decoder that has had no screen yet should stop holding its first picture and decode
+ * offscreen. Holding fills the work queue, which stops the phone's stream being read; after a
+ * session started with no screen (the dash's auto-connect) the phone gave up on the stalled
+ * stream, which showed as a reset of the whole session the moment CarPlay was first shown (4 and
+ * 7 Dec). So once a picture has waited [HOLD_NS] with the queue full and no screen on its way,
+ * the decoder runs offscreen and the screen takes it over when it comes. Only before the first
+ * screen (later the decoder parks itself), only once (a failure holds until a screen), and only
+ * when [enabled] (the main screen).
+ */
+internal class UnseenHold(private val enabled: Boolean) {
+    private var screenSeen = false
+    private var failed = false
+    var decoding = false
+        private set
+
+    fun decodeOffscreen(heldNs: Long, queueFull: Boolean, screenPending: Boolean): Boolean {
+        if (!enabled || screenSeen || failed || decoding) return decoding
+        if (!queueFull || screenPending || heldNs < HOLD_NS) return false
+        decoding = true
+        return true
+    }
+
+    fun screenAttached() {
+        screenSeen = true
+        decoding = false
+    }
+
+    fun failed() {
+        if (!decoding) return
+        decoding = false
+        failed = true
+    }
+
+    companion object {
+        const val HOLD_NS = 2_000_000_000L
     }
 }
 

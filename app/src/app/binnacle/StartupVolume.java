@@ -236,6 +236,9 @@ final class StartupVolume {
                 budget.reset();
                 // the car sleeping: the CAN app mutes music on purpose, so leave it until the next wake
                 if (android.content.Intent.ACTION_SCREEN_OFF.equals(i.getAction())) return;
+                // CarPlay turning the screen back on mid-call (the firmware's Telecom turned it
+                // off) is not the car waking: leave the music level alone
+                if (inCall(c)) return;
                 main.postDelayed(apply, SETTLE_MS);       // after the CAN app's own wake-up changes
             }
         }, screen);
@@ -250,6 +253,20 @@ final class StartupVolume {
         } catch (NumberFormatException e) {
             return 100;
         }
+    }
+
+    /**
+     * A phone call holds the audio mode (CarPlay calls use communication mode). A Siri session
+     * that has the mic in communication mode counts too: the dash can't tell them apart, and either
+     * way it keeps CarPlay at a parked screen-off (a sleep of over 15 s still counts at the next wake,
+     * DashApp.wokeFromSleepDuringCall). Read only: this class is the one place the dash may use
+     * AudioManager (check_readonly.sh).
+     */
+    static boolean inCall(Context context) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return false;
+        int mode = audio.getMode();
+        return mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL;
     }
 
     /**

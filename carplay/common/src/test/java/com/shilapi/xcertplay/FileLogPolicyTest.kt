@@ -22,6 +22,16 @@ class FileLogPolicyTest {
             FileLogPolicy.forFile(frame, debugLogs = false))
     }
 
+    @Test fun routeDecodesNeedDebugLogs() {
+        val route = "iap2 route-guidance component=6 state=1(route-set) destination=\"Home\" distanceRemaining=4259m"
+        val maneuver = "iap2 maneuver component=6 index=5 description=\"High St\" type=30"
+        assertNull(FileLogPolicy.forFile(route, debugLogs = false))
+        assertNull(FileLogPolicy.forFile(maneuver, debugLogs = false))
+        assertEquals(route, FileLogPolicy.forFile(route, debugLogs = true))
+        assertEquals("route state=1(route-set) distance=4.3km",
+            FileLogPolicy.forFile("route state=1(route-set) distance=4.3km", debugLogs = false))
+    }
+
     @Test fun hardwareAddressesKeepTheLastByte() {
         assertEquals("AirPlay device info deviceId=xx:xx:xx:xx:xx:9f wifiMac=xx:xx:xx:xx:xx:0a",
             FileLogPolicy.forFile("AirPlay device info deviceId=AA:BB:CC:DD:EE:9f wifiMac=aa-bb-cc-dd-ee-0a", debugLogs = false))

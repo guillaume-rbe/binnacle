@@ -130,18 +130,131 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         startFeed();
         startCompass();
         StartupVolume.start(this, prefs);
+        BluetoothKeepOn.start(this, prefs);   // does nothing until the Unit tab switch is on
         AdbFirewall.apply(prefs);   // the unit's ADB off the Wi-Fi unless Network ADB is on
         AdbFirewall.watchScreen(this, prefs);
         stockCameraFallback();      // revoking the camera permission restarts the app, so this catches it
+        updatePhoneAlerts();
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car waking: catch a Home or permission change before the first Drive
-            @Override public void onReceive(android.content.Context c, android.content.Intent i) { stockCameraFallback(); }
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                wokeFromSleepDuringCall();   // a car sleep that came during a call counts now
+                stockCameraFallback();
+                updatePhoneAlerts();
+            }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
+        registerReceiver(new android.content.BroadcastReceiver() {
+            // the car sleeping (screen off in Park): CarPlay auto-connect waits for someone at the car again.
+            // Here, not in the dash screen, so it holds whether or not the dash exists then.
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                sleptInCall = false;
+                callScreenOffAt = 0;
+                if (!car.moving() && car.speedKmh() < 1) {
+                    // during a call this is the firmware's Telecom, not the car (see DashActivity):
+                    // decided at the next screen-on, by how long the screen stayed off
+                    if (StartupVolume.inCall(DashApp.this)) callScreenOffAt = android.os.SystemClock.elapsedRealtime();
+                    else { brakeWake.reset(); CarPlayAuto.carSleeps(); }
+                }
+                updatePhoneAlerts();   // phone notifications sleep with the screen
+            }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
         new Thread(new Runnable() {
             @Override public void run() { CarPacks.removeLegacy(DashApp.this); }
         }, "car-pack-cleanup").start();
     }
+
+    // ---- phone notifications (PhoneAlerts, owner OK 3 Dec): a banner over the centre ----
+
+    /** onCarChanged code: a phone notification appeared or went. */
+    public static final int PHONE_ALERT_CHANGED = -6;
+    /** How long the banner stays (unless the phone says it was read first). */
+    static final long PHONE_ALERT_MS = 8000;
+    private PhoneAlerts phoneAlerts;
+    private PhoneAlert phoneAlert;
+    private long phoneAlertUntil;
+    /** The camera is up: a notification waits, its 8 s not started, until it closes (owner, 3 Dec). */
+    private boolean phoneAlertHeld;
+
+    private void updatePhoneAlerts() {
+        // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
+        boolean on = prefs.getBoolean(PhoneAlerts.KEY, PhoneAlerts.DEFAULT) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
+        // asleep while the car sleeps when Keep Bluetooth on is on: the radio then stays up all night, and the
+        // iPhone's LE link would wake the dash for each notification (before, the sleep turned it off)
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null && !power.isInteractive() && prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)) on = false;
+        if (on && phoneAlerts == null) {
+            phoneAlerts = new PhoneAlerts(this, phoneAlertSink);
+            phoneAlerts.start();
+        } else if (!on && phoneAlerts != null) {
+            phoneAlerts.stop();
+            phoneAlerts = null;
+            clearPhoneAlert();
+        }
+    }
+
+    private final PhoneAlerts.Sink phoneAlertSink = new PhoneAlerts.Sink() {
+        @Override public void onPhoneAlert(PhoneAlert a) {
+            phoneAlert = a;
+            startPhoneAlertClock();
+            for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
+        }
+        @Override public void onPhoneAlertGone(int uid) {
+            if (phoneAlert != null && phoneAlert.uid == uid) clearPhoneAlert();   // read on the phone
+        }
+    };
+
+    /** The banner's 8 s from now, or no end yet while it is held for the camera. */
+    private void startPhoneAlertClock() {
+        main.removeCallbacks(phoneAlertEnd);
+        if (phoneAlertHeld) { phoneAlertUntil = Long.MAX_VALUE; return; }
+        phoneAlertUntil = android.os.SystemClock.uptimeMillis() + PHONE_ALERT_MS;
+        main.postDelayed(phoneAlertEnd, PHONE_ALERT_MS);
+    }
+
+    /**
+     * While the camera is up the banner stays off it, so a notification that comes in then (or
+     * one on show when it opens) waits and gets its full 8 s once the camera closes, unless it
+     * is read on the phone first.
+     */
+    void holdPhoneAlerts(boolean held) {
+        if (held == phoneAlertHeld) return;
+        phoneAlertHeld = held;
+        if (phoneAlert == null) return;
+        startPhoneAlertClock();
+        for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
+    }
+
+    private final Runnable phoneAlertEnd = new Runnable() {
+        @Override public void run() { clearPhoneAlert(); }
+    };
+
+    private void clearPhoneAlert() {
+        main.removeCallbacks(phoneAlertEnd);
+        if (phoneAlert == null) return;
+        phoneAlert = null;   // nothing kept once the banner is gone
+        for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
+    }
+
+    /** Demo data: a sample banner every 20 s, a message then a missed call (for screenshots and checks). */
+    private int demoAlerts;
+    private final Runnable demoAlert = new Runnable() {
+        @Override public void run() {
+            if (!demo) return;
+            boolean missed = demoAlerts++ % 2 == 1;
+            phoneAlertSink.onPhoneAlert(missed ? new PhoneAlert(-2, "Phone", "Sam Taylor", "", true)
+                    : new PhoneAlert(-1, "Messages", "Sam Taylor", "On my way, there in 10 min. Want anything from the shop?", false));
+            main.postDelayed(this, 20_000);
+        }
+    };
+
+    /** The notification on show, or null. */
+    PhoneAlert phoneAlert() {
+        return phoneAlert != null && android.os.SystemClock.uptimeMillis() < phoneAlertUntil ? phoneAlert : null;
+    }
+
+    /** A tap on the banner. */
+    void dismissPhoneAlert() { clearPhoneAlert(); }
 
     // ---- the optional drive logger must never run unnoticed: the dash always shows a badge ----
 
@@ -267,6 +380,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         // app installed it is always the live feed, which retries until the service answers.
         demo = prefs.getBoolean("demo", false) || !CanFeed.installed(this);
         if (demo) feed = new DemoFeed(this);
+        main.removeCallbacks(demoAlert);
+        if (demo) main.postDelayed(demoAlert, 5000);
         else if (CanAppCheck.allowed(this, prefs)) feed = new CanFeed(this, this);
         else feed = untestedCanApp;   // a CAN app build not known to number its methods as expected
         lastMessageMs = android.os.SystemClock.elapsedRealtime();   // give a new feed STALE_MS to speak
@@ -362,29 +477,45 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
 
     /** onCarChanged code telling the screens to rebuild in the new theme. */
     public static final int THEME_CHANGED = -2;
-    /** Auto theme: how long the screen level must stay past a threshold before the theme follows. */
-    private static final long THEME_SETTLE_MS = 30_000;
-    /** Screen-brightness levels (0-100) for Auto: dark at or below, light at or above. */
-    private static final int AUTO_DARK = 30, AUTO_LIGHT = 45;
+    /**
+     * Auto theme: how long the screen level must stay past a threshold before the theme follows.
+     * Going dark waits longer (a tunnel shouldn't flick it); going back to light is quicker, so a
+     * wrong dark clears soon (owner, 30 Nov: dark for ~30 s after a carpark).
+     */
+    private static final long THEME_SETTLE_DARK_MS = 30_000, THEME_SETTLE_LIGHT_MS = 10_000;
+    /**
+     * Screen-brightness levels (0-100) for Auto: dark at or below, light at or above. Recorded on
+     * the owner's car (29 Oct logs): 15 at night; 76-100 by day; 28-48 by day in a dim garage,
+     * with the Tesla still in light mode. A dim carpark crossed the old dark level of 30 on 30 Nov
+     * and turned the dash dark. Dark at 20 sits between night (15) and the dim-daylight floor
+     * (28); light at 28 brings a dash that went dark (a tunnel) back to light in such a garage.
+     */
+    private static final int AUTO_DARK = 20, AUTO_LIGHT = 28;
     private final Runnable themeSwitch = new Runnable() { @Override public void run() { updateTheme(true); } };
     private boolean themeWantLight, themePending;
 
     /**
      * Theme setting (Display): light, dark, or auto = follow the car's screen brightness (code 18,
-     * dark at or below AUTO_DARK, light at or above AUTO_LIGHT), after it holds for THEME_SETTLE_MS.
+     * dark at or below AUTO_DARK, light at or above AUTO_LIGHT), after it holds for
+     * THEME_SETTLE_DARK_MS / THEME_SETTLE_LIGHT_MS.
      * Call with now = true to apply at once (setting changed, timer fired).
      */
     void updateTheme(boolean now) {
         String mode = prefs.getString("theme", "auto");
         // Auto follows the brightness the car sets for the screen (code 18), which tracks the Tesla's
         // own display: headlights flipped at dusk and go off when parked at night (in-car, 29 Oct).
-        // Hysteresis: dark at or below AUTO_DARK, light at or above AUTO_LIGHT, keep it in between.
-        // Until the level is known, keep the current theme.
+        // Hysteresis: dark at or below AUTO_DARK, light at or above AUTO_LIGHT, keep it in between;
+        // a switch under way carries on through readings in between (the level ramps and jitters
+        // near a threshold, and each such reading used to restart the wait). Until the level is
+        // known, keep the current theme.
         boolean want;
         if ("auto".equals(mode)) {
             int lvl = car.screenLevel;
-            if (lvl < 0 || (lvl > AUTO_DARK && lvl < AUTO_LIGHT)) { themePending = false; main.removeCallbacks(themeSwitch); return; }
-            want = lvl >= AUTO_LIGHT;
+            if (lvl < 0) { themePending = false; main.removeCallbacks(themeSwitch); return; }
+            if (lvl <= AUTO_DARK) want = false;
+            else if (lvl >= AUTO_LIGHT) want = true;
+            else if (themePending) want = themeWantLight;
+            else return;
         } else {
             want = "light".equals(mode);
         }
@@ -393,7 +524,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
                 themeWantLight = want;
                 themePending = true;
                 main.removeCallbacks(themeSwitch);
-                main.postDelayed(themeSwitch, THEME_SETTLE_MS);
+                main.postDelayed(themeSwitch, want ? THEME_SETTLE_LIGHT_MS : THEME_SETTLE_DARK_MS);
             }
             return;
         }
@@ -419,6 +550,39 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     static final String POWER_ESTIMATED = "power_estimated";
     private boolean powerEstimatedSaved;
 
+    /** Speed data after a wake: the brake pedal woke the car (CarPlay auto-connect). Main thread only. */
+    private final BrakeWake brakeWake = new BrakeWake();
+
+    /**
+     * A parked screen-off during a call is taken to be the firmware's Telecom (it turns the screen
+     * off 5 s after a call goes active; CarPlay turns it straight back on). If the screen instead
+     * stayed off longer than this, the car slept during the call: at that wake it counts as a
+     * car sleep after all (the brake latch resets and the dash ends the old CarPlay session), unless
+     * the call is still on.
+     */
+    static final long CALL_SCREEN_OFF_MS = 15_000;
+    /** elapsedRealtime of a parked screen-off during a call, 0 = none (main thread only). */
+    private long callScreenOffAt;
+    /** This wake follows a car sleep during a call; until the next screen-off. */
+    private boolean sleptInCall;
+    /** elapsedRealtime of the last brake wake (main thread only). */
+    private long brakeAt;
+
+    /** At screen-on (DashApp and the dash screen both ask, either first): did the car sleep during a call? */
+    boolean wokeFromSleepDuringCall() {
+        if (callScreenOffAt != 0
+                && android.os.SystemClock.elapsedRealtime() - callScreenOffAt > CALL_SCREEN_OFF_MS
+                && !StartupVolume.inCall(this)) {
+            // speed data may already have latched this wake's brake before the screen-on got here
+            if (brakeAt < callScreenOffAt) {
+                brakeWake.reset();
+                CarPlayAuto.carSleeps();
+            }
+            sleptInCall = true;
+        }
+        callScreenOffAt = 0;
+        return sleptInCall;
+    }
     private final EfficiencyTracker efficiency = new EfficiencyTracker();
     /** Energy use since the dash started (fed on every code 10, whichever app is in front). */
     public EfficiencyTracker efficiency() { return efficiency; }
@@ -441,6 +605,13 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
                 }
             }
             if (code == 16) onFrontCam(car.frontCamRequest);
+            // real speed readings keep coming with the screen on: the brake woke the car (255, sent while
+            // charging and for a moment at a wake, doesn't count)
+            if (code == 10 && !demo && data.containsKey("carspeed") && !car.noSpeed
+                    && screenOn() && brakeWake.feed(android.os.SystemClock.elapsedRealtime())) {
+                brakeAt = android.os.SystemClock.elapsedRealtime();
+                CarPlayAuto.seeCar(true);
+            }
             if (stockFallbackOpen && !lastFrontCam && !demo
                     && (car.speedKmh() > CAMERA_OFF_KMH || car.gear == CarState.GEAR_P)) closeStockFallback();
             if (!demo) Updater.Status.gear(this, car.gear == CarState.GEAR_P);   // opens a held install screen in Park
@@ -545,7 +716,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     /** Tyre pressure in bar (Car → Tyre pressure), else psi. */
     public boolean tyreBar() { return tyreBar; }
 
-    /** Car → Range at 100%, in km (as stored). */
+    /** Car → Approximate range at 100%, in km (as stored). */
     public int fullRangeKm() { return fullRangeKm; }
 
     /** Show raw CAN values (Advanced). */
@@ -649,6 +820,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         if ("text_size".equals(key)) applyTextSize();
         if ("autopilot_rainbow".equals(key)) rainbowRoad = prefs.getBoolean(key, false);
         if ("theme".equals(key)) updateTheme(true);
+        if (PhoneAlerts.KEY.equals(key)) updatePhoneAlerts();
         if ("drive_side".equals(key) || "car_model".equals(key) || "car_colour".equals(key)) reloadArt();
         for (Listener l : listeners) l.onCarChanged(-1);
     }

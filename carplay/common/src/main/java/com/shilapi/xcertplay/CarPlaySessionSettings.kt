@@ -15,6 +15,7 @@ import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.media.AudioQualityCapabilities
 import com.shilapi.xcertplay.media.CallEchoSettings
+import com.shilapi.xcertplay.network.carPlayAccessoryName
 import com.shilapi.xcertplay.orchestration.CarPlayRuntimeConfig
 import com.shilapi.xcertplay.orchestration.CarPlayTransport
 import com.shilapi.xcertplay.orchestration.ManualHotspotBand
@@ -49,6 +50,8 @@ internal data class CarPlaySessionSettings(
     val audioFocusEnabled: Boolean,
     /** Tell the head unit's CAN app when a CarPlay call starts (HeadUnitCallState). */
     val headUnitCallState: Boolean = true,
+    /** Declare iAP2 route guidance and pass the route to the dash (issue #180, on by default). */
+    val routeGuidanceEnabled: Boolean = true,
     val audioQuality: AudioQualitySettings,
     val mainMediaAudioBufferDurationMs: Int,
     val microphoneGainPercent: Int,
@@ -56,6 +59,8 @@ internal data class CarPlaySessionSettings(
     val callEchoStrength: Int = CallEchoSettings.DEFAULT_STRENGTH,
     val callEchoThreshold: Int = CallEchoSettings.DEFAULT_THRESHOLD,
     val debugLogsEnabled: Boolean,
+    /** The car's name on the iPhone: "Binnacle" on new installs, "xcertplay" on older ones. */
+    val accessoryName: String,
     val audioPacketCaptureEnabled: Boolean,
     val manufacturer: String,
     val model: String,
@@ -111,7 +116,7 @@ internal data class CarPlaySessionSettings(
         localMfiCertificateUri = localMfiCertificateUri.takeIf { it.isNotEmpty() },
         localMfiPrivateKeyUri = localMfiPrivateKeyUri.takeIf { it.isNotEmpty() },
         identification = Iap2IdentificationConfig(
-            name = "xcertplay",
+            name = accessoryName,
             modelIdentifier = normalizedModel,
             manufacturer = normalizedManufacturer,
             serialNumber = "xcertplay",
@@ -119,6 +124,7 @@ internal data class CarPlaySessionSettings(
             hardwareVersion = "1.0",
             carPlayUsbInterfaceNumber = 3,
             locationInformationEnabled = locationReportingEnabled,
+            routeGuidanceEnabled = routeGuidanceEnabled,
         ),
         transport = if (wirelessEnabled) CarPlayTransport.WIRELESS else CarPlayTransport.WIRED,
         wirelessHotspotMode = wirelessHotspotMode,
@@ -203,7 +209,7 @@ internal data class CarPlaySessionSettings(
         // 本进程还没探测过时为 null，保持协议默认声明。
         val caps = AudioQualityCapabilities.cached()
         return AirPlayConfig(
-            deviceName = "xcertplay",
+            deviceName = accessoryName,
             deviceId = "02:00:00:00:00:02",
             btMac = "02:00:00:00:00:01",
             sourceVersion = "950.7.1",
@@ -254,12 +260,14 @@ internal data class CarPlaySessionSettings(
                         AirPlayPersistence.loadAdvancedAudioChannelMapping(context),
                 audioFocusEnabled = AirPlayPersistence.loadAudioFocusEnabled(context),
                 headUnitCallState = AirPlayPersistence.loadHeadUnitCallState(context),
+                routeGuidanceEnabled = AirPlayPersistence.loadRouteGuidanceEnabled(context),
                 audioQuality = AirPlayPersistence.loadAudioQuality(context),
                 mainMediaAudioBufferDurationMs = AirPlayPersistence.loadMainMediaAudioBufferDurationMs(context),
                 microphoneGainPercent = AirPlayPersistence.loadMicrophoneGainPercent(context),
                 callEchoStrength = AirPlayPersistence.loadCallEchoStrength(context),
                 callEchoThreshold = AirPlayPersistence.loadCallEchoThreshold(context),
                 debugLogsEnabled = AirPlayPersistence.loadDebugLogsEnabled(context),
+                accessoryName = carPlayAccessoryName(context, followDash = true),
                 audioPacketCaptureEnabled = AirPlayPersistence.loadAudioPacketCaptureEnabled(context),
                 manufacturer = AirPlayPersistence.loadManufacturer(context),
                 model = AirPlayPersistence.loadModel(context),

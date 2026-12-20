@@ -120,7 +120,7 @@ class CarPlayMediaEngine(
                         sink.onVideoRecoveryHandler(type, null)
                         sink.onScreenStreamActive(type, false)
                     }
-                    session.close()
+                    session.close("screen stream type=$type ended: ${cause?.message ?: cause?.javaClass?.simpleName ?: "peer EOF"}")
                 }
             },
             accepts = { session.acceptsPeer(it) },
@@ -245,7 +245,7 @@ class CarPlayMediaEngine(
                                 TAG,
                                 "iAP tunnel ended reason=${cause?.message ?: "peer EOF"}",
                             )
-                            session.close()
+                            session.close("iAP tunnel ended: ${cause?.message ?: cause?.javaClass?.simpleName ?: "peer EOF"}")
                         }
                     },
                     accepts = { session.acceptsPeer(it) },
@@ -281,7 +281,7 @@ class CarPlayMediaEngine(
         if (!attached) {
             Log.w(TAG, "iAP tunnel relay attachment was rejected after SETUP")
             pending.bridge.close()
-            session.close()
+            session.close("iAP tunnel relay rejected after SETUP")
         }
     }
 

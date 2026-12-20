@@ -24,6 +24,7 @@ import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayTouchMapper
 import com.shilapi.xcertplay.media.MediaMetricsMonitor
 import com.shilapi.xcertplay.network.CarPlayVpnService
+import com.shilapi.xcertplay.network.carPlayAccessoryName
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.orchestration.CarPlayStatus
 import com.shilapi.xcertplay.orchestration.MfiTarget
@@ -98,6 +99,8 @@ internal object CarPlaySession {
         open fun onHostUiRequested(): Boolean = false
         /** About to start a new controller. */
         open fun onBeforeStart() = Unit
+        /** The first picture has been drawn on [surface], the one shown for stream [type] (main thread). */
+        open fun onPictureShown(type: Int, surface: Surface) = Unit
 
         internal val surfaces = mutableMapOf<Int, Surface>()
         internal val surfaceStamps = mutableMapOf<Int, Long>()
@@ -171,6 +174,9 @@ internal object CarPlaySession {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        // pick this install's names (Binnacle or xcertplay) at first start, before Android can
+        // update a fresh install and make it look like an old one (carPlayAccessoryName)
+        carPlayAccessoryName(app)
         nightMode = isDarkMode(app.resources.configuration.uiMode)
         val baseDirectory = app.getExternalFilesDir(null) ?: app.filesDir
         val logFile = File(File(baseDirectory, "logs"), "xcertplay.log")
@@ -556,7 +562,32 @@ internal object CarPlaySession {
         return handled
     }
 
+    /** The embedding app's look (dark = true), or null: follow Android's night mode. */
+    private var hostNightMode: Boolean? = null
+
+    /** Android's night mode, from CarPlayHostActivity; an embedding app's own look wins over it. */
     fun setNightMode(night: Boolean) {
+        if (hostNightMode != null) return
+        applyNightMode(night)
+    }
+
+    /**
+     * The embedding app's look (Binnacle's light or dark theme, which follows the car's lights).
+     * On this head unit Android's night mode is locked on, so without this CarPlay was always
+     * asked for dark, whatever the dash showed (30 Nov).
+     */
+    fun setHostNightMode(night: Boolean) {
+        if (hostNightMode != night) appendLog("Dark mode from the embedding app: ${if (night) "dark" else "light"}")
+        hostNightMode = night
+        applyNightMode(night)
+    }
+
+    /** The embedding app has gone: the next night mode from Android applies again. */
+    fun clearHostNightMode() {
+        hostNightMode = null
+    }
+
+    private fun applyNightMode(night: Boolean) {
         if (night == nightMode) return
         nightMode = night
         syncNightMode()
@@ -568,9 +599,14 @@ internal object CarPlaySession {
         airPlayCommandExecutor.execute {
             try {
                 val sent = session.setNightMode(night)
-                Log.i(TAG, "AirPlay dark mode=${if (night) "dark" else "light"} eventChannelReady=$sent")
+                // in the session log too: which look CarPlay was asked for, each session (30 Nov:
+                // CarPlay came up light once and dark the next time, with nothing to show why)
+                val line = "AirPlay dark mode=${if (night) "dark" else "light"} eventChannelReady=$sent"
+                Log.i(TAG, line)
+                appendFileLog(line)
             } catch (error: Throwable) {
                 Log.w(TAG, "Could not send AirPlay dark mode update", error)
+                appendFileLog("Could not send AirPlay dark mode update: ${error.javaClass.simpleName}")
             }
         }
     }
@@ -654,6 +690,9 @@ internal object CarPlaySession {
         val current = controller ?: return false
         if (!current.isClosed() || resetInProgress || shuttingDown) return false
         appendLog("Dropping a closed CarPlay controller")
+        // a new stage, as every other teardown sets: the old one ("Wireless CarPlay active") would
+        // otherwise outlive the session, and an embedding dash reads it as connected (#190)
+        setConnectionStage("CarPlay session ended; reconnecting")
         reconnectScheduled = false
         reconnectAttempts = 0
         reconnectExhausted = false
@@ -817,6 +856,12 @@ internal object CarPlaySession {
                 debugLog = { appendFileLog(it) },
                 onScreenStreamActiveChanged = { type, active ->
                     onScreenStreamStateChanged(controllerGeneration, type, active)
+                },
+                onPictureShown = { type, shown ->
+                    mainHandler.post {
+                        // still the surface on screen: a report for one already swapped out is stale
+                        if (shownSurfaces[type] === shown) clients.forEach { it.onPictureShown(type, shown) }
+                    }
                 },
             ).also { outputs?.bind(it) }
         } catch (error: Exception) { outputs?.close(); throw error }

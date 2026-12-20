@@ -29,7 +29,7 @@ Items marked *(root)* need root once, from `su` or `adb root`; see [Root](#root)
 - **Parking sensors you can read:** coloured arcs around the car, a STOP sign when you're close, and a sensor card that stays up while the camera is on.
 - **Forward camera in the dash,** with a smooth picture.
 - **Autopilot attention warning:** a red LED bar that pulses out from the centre, with a soft blue glow round the window.
-- **Wireless CarPlay on your terms** *(root)*: starts when you tap CarPlay, shows in the centre or full screen. While CarPlay is in the centre, a media card shows what's playing. Optional auto-connect (Apps → Display → CarPlay auto-connect, off by default) when the dash wakes.
+- **Wireless CarPlay on your terms** *(root)*: starts when you tap CarPlay, shows in the centre; tap again to hide it (it keeps playing), hold for full screen. While CarPlay is in the centre, a media card shows what's playing. Optional auto-connect (Apps → Display → CarPlay auto-connect, off by default) when you get in: it waits for the brake pedal to wake the car (not a door, so a passenger getting in doesn't lose their phone to it), so the car waking by itself in the garage doesn't grab your phone.
 - **Light, dark or Auto theme:** Auto follows the car's screen brightness, so it goes dark at night.
 - **Steering-wheel control.**
 - **Media and phone control from the Tesla screen.** *(root)*
@@ -69,6 +69,9 @@ Setting up the unit hides the stock camera screen and pop-ups, turns on Android 
 **Check a download:** both APKs are signed with the same key. `apksigner verify --print-certs Binnacle.apk` should show the SHA-256 certificate digest `14ee8d96b1c63874f0767871f5346178d52fd8497cb813ce7ff5f9c507d4fa84`. Android also refuses an update signed with any other key.
 
 **Remove:** **Apps → Advanced → Remove Binnacle**. The stock dash was never removed and comes straight back.
+
+## Screenshots
+Turn on **Apps → Advanced → Screenshot on top left corner tap**, then tap the top-left corner of the screen to save what's on the dash, CarPlay and the camera included. Each one is a PNG named by date and time in `/sdcard/Binnacle/screenshots` on the dash. To copy them to a computer on the same Wi-Fi, turn on **Apps → Unit → Network ADB**, then run `adb connect <dash-ip>:5555` and `adb pull /sdcard/Binnacle/screenshots`.
 
 ## Root
 Some dashes give root (`su`) and some don't ([COMPATIBILITY.md](docs/COMPATIBILITY.md)). Some without `su` still allow `adb root` from a computer, until the next restart. **Apps → Unit** marks what yours can't do as "Needs root". The dash, car data, the camera in the dash and updates work on all of them.
@@ -139,7 +142,7 @@ In daily use on my 2023 Model 3 since 27 Oct 2026, as the unit's Home app (the s
 | `app/assets/cars/` | The dash's car renders, from a CC BY 4.0 model (see Credits) |
 
 ## Binnacle logger
-The logger records everything the dash's MCU sends for the last 7 days; it's how the field map was worked out. It isn't installed by default and is only worth having if you want to help the project. It never records location, keeps its logs in its own private storage (uninstalling deletes them), and shows a red eye beside the Wi-Fi icon and a badge in the centre while it records. The dash only starts it if you turn on **Apps → Advanced → Drive logger: start with the dash**. Details: `capture/README.md`.
+The logger records everything the dash's MCU sends for the last 7 days; it's how the field map was worked out. It isn't installed by default and is only worth having if you want to help the project. It never records location, keeps its logs in its own private storage (uninstalling deletes them), and shows a red eye beside the Wi-Fi icon and a badge in the centre while it records. The dash only starts it if you turn on **Apps → Advanced → Drive Logger app autostart**. Details: `capture/README.md`.
 
 Install `BinnacleLogger-<version>.apk` from the release by USB stick or `adb install -r`, or build it with `./gradlew :logger:assembleRelease` or `capture/build.sh`. Then open **Binnacle logger** on the unit and tap **Start recording**; **Export logs to Downloads** copies the logs out.
 Undo: **Apps → Advanced → Remove drive logger**, or `adb uninstall app.binnacle.logger`.

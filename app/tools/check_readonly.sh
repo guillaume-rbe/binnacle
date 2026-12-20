@@ -1,7 +1,9 @@
 #!/bin/bash
 # ABSOLUTE RULE: this app never sends anything to the CAN bus or the MCU. It only receives.
 # Dash-local writes (a setting or property on the unit itself) are allowed only when the owner has
-# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md).
+# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md), or the two
+# pinned Android API exceptions in 6c (BluetoothName) and 6e (BluetoothKeepOn). PhoneAlerts (6d) talks Bluetooth LE to the
+# iPhone only (its notification feed), never to the car.
 # This guard runs before every build (build.sh) and fails it if the source could write to the car.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -64,7 +66,8 @@ BODY
     && [ "$(body src/app/binnacle/DashActivity.java '    private void startLogger() {')" = "$START_LOGGER" ] \
     || bad "service starts changed: only DashActivity.startLogger may start the logger"
 # ZLink's call-state message (the one the CAN app forwards to the MCU) is the CarPlay app's alone
-grep -rnE 'PHONE_CALL|phoneMode|carplay_wireless' src && bad "call-state message names in the dash (above)"
+# (the permission name android.permission.ANSWER_PHONE_CALLS, CarPlay calls' pinned grant, is no such name: allowed in LocalShell only)
+grep -rnE 'PHONE_CALL|phoneMode|carplay_wireless' src | sed '/^src\/app\/binnacle\/LocalShell\.java:/s/android\.permission\.ANSWER_PHONE_CALLS//g'     | grep -E 'PHONE_CALL|phoneMode|carplay_wireless' && bad "call-state message names in the dash (above)"
 ZLINK_LINES=$(cat <<'BODY'
 src/app/binnacle/Launch.java:11:    static final String ZLINK_PKG = "com.zjinnova.zlink";
 src/app/binnacle/Launch.java:12:    static final String ZLINK_ACTION = "zjinnova.android.intent.action.ZLINK_MAIN";
@@ -165,10 +168,10 @@ grep -qxF '    private static final String PKG = "com.shilapi.xcertplay";' "$L" 
 grep -qxF '    private static final String SERVICE = "com.shilapi.xcertplay.CarPlayEmbedService";' "$L" || bad "CarPlayLink service changed"
 grep -qxF '    private static final String DESCRIPTOR = "com.shilapi.xcertplay.embed.ICarPlayEmbed";' "$L" || bad "CarPlayLink interface changed"
 grep -qxF '    private static final int TX_VERSION = 1, TX_LISTENER = 2, TX_ATTACH = 3, TX_DETACH = 4, TX_TOUCH = 5,' "$L" \
-    && grep -qxF '            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10;' "$L" || bad "CarPlayLink transaction codes changed"
+    && grep -qxF '            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11;' "$L" || bad "CarPlayLink transaction codes changed"
 [ "$(grep -E '(^|[^A-Za-z0-9_])transact *\(' "$L" | grep -cvE '^ *(\*|//)')" = 1 ] || bad "CarPlayLink must have exactly one transact() call"
 grep -qxF '            if (!b.transact(txn, data, reply, oneway ? IBinder.FLAG_ONEWAY : 0)) return false;' "$L" || bad "CarPlayLink's transact call changed"
-grep -qxF '        if (txn < TX_VERSION || txn > TX_SIZES) throw new IllegalArgumentException("not an ICarPlayEmbed call");' "$L" || bad "CarPlayLink's code check changed"
+grep -qxF '        if (txn < TX_VERSION || txn > TX_DARK) throw new IllegalArgumentException("not an ICarPlayEmbed call");' "$L" || bad "CarPlayLink's code check changed"
 [ "$(grep -cE '[^n]bindService\(' "$L")" = 1 ] && grep -qxF '        Intent i = new Intent().setComponent(new ComponentName(PKG, SERVICE));' "$L" || bad "CarPlayLink may bind only xcertplay's CarPlay service"
 grep -nE '\.send\(|Messenger\(binder|Messenger\(service|new Messenger\([^n]' "$L" && bad "CarPlayLink may only receive on its Messenger (above)"
 
@@ -179,8 +182,9 @@ grep -nwE 'ProcessBuilder|getRuntime|exec' src/app/binnacle/LocalShell.java && b
 # every line of the Command list is one constant with one plain string: no concatenation, no
 # constant split over lines (comments and blank lines aside)
 awk '/enum Command \{/ { on = 1; next } /final String shell;/ { on = 0 } on' src/app/binnacle/LocalShell.java \
-    | grep -vE '^ *(/\*\*|\*|\*/|//)|^ *$' | grep -vxE ' *[A-Z_]+\("[^"\\]*"\)[,;]' && bad "LocalShell commands must each be one plain string on one line (above)"
-cmds=$(grep -oE '^ *[A-Z_]+\("[^"]*"\)' src/app/binnacle/LocalShell.java | sed -E 's/^ *//')
+    | grep -vE '^ *(/\*\*|\*|\*/|//)|^ *$' | grep -vxE ' *[A-Z_]+\("([^"\\]|\\["\\])*"\)[,;]' && bad "LocalShell commands must each be one plain string on one line (above)"
+# one string literal each: its only escapes are \" and \\ (the background-start lines quote XML)
+cmds=$(grep -oE '^ *[A-Z_]+\("([^"\\]|\\["\\])*"\)' src/app/binnacle/LocalShell.java | sed -E 's/^ *//')
 expected=$(cat <<'EOF'
 END_CARPLAY("svc wifi disable && sleep 2 && svc wifi enable && echo BINNACLE_OK")
 BT_AUTOCONNECT_GET("settings get system xbs_isautoconnect && echo BINNACLE_OK")
@@ -190,7 +194,8 @@ WIFI_SCANS_ON("service call wifi 58 i32 1 && echo BINNACLE_OK")
 WIFI_SCANS_OFF("service call wifi 58 i32 0 && echo BINNACLE_OK")
 SCREENSHOT("mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK")
 XCERTPLAY_LOCATION("appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK")
-WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && echo BINNACLE_OK")
+CARPLAY_ANSWER("pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS && echo BINNACLE_OK")
+WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK")
 UNIT_STATUS("echo adb=$(getprop persist.adb.tcp.port) dumps=$(getprop persist.vendor.sys.core.enabled) bt=$(getprop persist.car.use_system_bt) absvol=$(getprop persist.bluetooth.disableabsvol) su=$(command -v su) && appops get com.xbs.launcher1 TOAST_WINDOW; echo BINNACLE_OK")
 ADB_KEEP_ON("su 0 setprop persist.adb.tcp.port 5555 && echo BINNACLE_OK")
 ADB_KEEP_OFF("su 0 setprop persist.adb.tcp.port '' && echo BINNACLE_OK")
@@ -204,10 +209,18 @@ STOCK_TOASTS_OFF("appops set com.xbs.launcher1 TOAST_WINDOW ignore && echo BINNA
 STOCK_TOASTS_ON("appops set com.xbs.launcher1 TOAST_WINDOW allow && echo BINNACLE_OK")
 ANDROID_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK")
 ANDROID_BT_OFF("su 0 setprop persist.car.use_system_bt '' && echo BINNACLE_OK")
+STOCK_BT_OFF("su 0 setprop persist.car.use_system_bt 1 && echo BINNACLE_OK")
+STOCK_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK")
+RESTART("command -v svc >/dev/null && (nohup sh -c 'sleep 2; svc power reboot' </dev/null >/dev/null 2>&1 &) && echo BINNACLE_OK")
 BT_VOLUME_FIX_ON("su 0 setprop persist.bluetooth.disableabsvol true && echo BINNACLE_OK")
 BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK")
-CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK")
-CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK")
+CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && (pm grant com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK")
+CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && (pm revoke com.shilapi.xcertplay android.permission.ANSWER_PHONE_CALLS || true) && echo BINNACLE_OK")
+POWER_STATUS("su 0 grep -o -e name=.app.binnacle.logger. -e name=.com.shilapi.xcertplay. /data/system/appPowerSaveConfig.xml; echo BINNACLE_OK")
+LOGGER_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"app.binnacle.logger\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
+LOGGER_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F || exit 0; grep -v name=.app.binnacle.logger. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
+CARPLAY_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"com.shilapi.xcertplay\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
+CARPLAY_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F || exit 0; grep -v name=.com.shilapi.xcertplay. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
 EOF
 )
 [ "$cmds" = "$expected" ] || bad "LocalShell command list changed: review it, then update this guard"
@@ -275,6 +288,73 @@ grep -qxF '    private static String target(Context c, boolean carplay) {' "$U" 
     && grep -qxF '        return carplay ? CARPLAY_PACKAGE : c.getPackageName();' "$U" || bad "Updater's target() changed"
 [ "$(grep -c 'createSession(' "$U")" = 1 ] || bad "Updater may create exactly one install session"
 grep -nE '\.uninstall\(|setInstallerPackageName|setInstallReason|setGrantedRuntimePermissions|setWhitelistedRestrictedPermissions' "$U" && bad "Updater may only install this app (above)"
+
+# 6c. BluetoothName (owner OK 2 Dec): one of two Bluetooth uses (PhoneAlerts, 6d). It reads the dash's Bluetooth name and
+#     whether the radio is on, and renames it between the two fixed names, nothing else (no enable,
+#     disable, scan, pair, connect or profile). check_bytecode.sh pins the same calls.
+B=src/app/binnacle/BluetoothName.java
+P=src/app/binnacle/PhoneAlerts.java
+K=src/app/binnacle/BluetoothKeepOn.java
+for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|Socket|Profile|LeScanner|LeAdvertiser)' src); do
+  [ "$f" = "$B" ] || [ "$f" = "$P" ] || [ "$f" = "$K" ] || bad "Bluetooth used outside BluetoothName, PhoneAlerts and BluetoothKeepOn: $f"
+done
+grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
+[ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
+    && grep -qxF '        String to = on ? NAME : FACTORY;' "$B" \
+    && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
+    && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
+    || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
+# Repair Bluetooth to car: only Android's own make-visible prompt, for 120 s, only while Android Bluetooth is on
+grep -qxF '    static final int PAIR_SECONDS = 120;' "$B" \
+    && grep -qxF '        if (current() == null) return null;' "$B" \
+    && grep -qxF '        return new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)' "$B" \
+    && grep -qxF '                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, PAIR_SECONDS);' "$B" \
+    && [ "$(grep -c 'PAIR_SECONDS' "$B")" = 3 ] && [ "$(grep -rc 'REQUEST_DISCOVERABLE' src | awk -F: '{ n += $2 } END { print n }')" = 1 ] \
+    || bad "BluetoothName.pairIntent changed: Android's make-visible prompt only, 120 s, only with Bluetooth on"
+grep -rnE 'ACTION_REQUEST_ENABLE|adapter\.action\.REQUEST_ENABLE|SCAN_MODE|ACTION_PAIRING' src && bad "only Android's make-visible prompt may be asked for (above)"
+grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|factoryReset)\(' "$B" && bad "BluetoothName may only read and rename (above)"
+
+# 6d. PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed (ANCS) over Bluetooth LE. It may
+#     advertise, link to the iPhone, subscribe to the two feeds (one pinned descriptor write) and ask
+#     for a notification's app, title and message (one pinned Control Point write, ANCS command 0
+#     from PhoneAlert.request). Never command 2 (act on a notification), never pair, scan, rename,
+#     turn Bluetooth on or off, serve data, or log what a notification says. check_bytecode.sh pins
+#     the same calls.
+A=src/app/binnacle/PhoneAlert.java
+grep -nE '\.(enable|disable|setName|createBond|removeBond|cancelBondProcess|setPin|setPairingConfirmation|setPasskey|startDiscovery|cancelDiscovery|setScanMode|getProfileProxy|listenUsing[A-Za-z]*|createRfcomm[A-Za-z]*|createL2cap[A-Za-z]*|createInsecure[A-Za-z]*|getBluetoothLeScanner|startScan|startLeScan|addService|sendResponse|notifyCharacteristicChanged|readCharacteristic|readDescriptor|requestMtu|requestConnectionPriority|beginReliableWrite|executeReliableWrite|setPreferredPhy|getBondedDevices|getRemoteDevice|factoryReset)\(' "$P" \
+    && bad "PhoneAlerts may only advertise, link, subscribe and ask for a notification (above)"
+[ "$(grep -c 'writeCharacteristic(' "$P")" = 1 ] && grep -qxF '        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }' "$P" \
+    || bad "PhoneAlerts: exactly one Control Point write, in fetchNext"
+[ "$(grep -c 'setValue(' "$P")" = 2 ] && grep -qxF '        cp.setValue(PhoneAlert.request(asking));' "$P" \
+    && grep -qxF '        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);' "$P" \
+    || bad "PhoneAlerts may only write PhoneAlert.request() and the subscribe value"
+[ "$(grep -c 'writeDescriptor(' "$P")" = 1 ] || bad "PhoneAlerts: exactly one descriptor write (subscribe)"
+[ "$(grep -rn 'PhoneAlert\.request(' src | wc -l | tr -d ' ')" = 1 ] || bad "PhoneAlert.request() used outside PhoneAlerts.fetchNext"
+grep -qxF '    static final int GET_NOTIFICATION_ATTRIBUTES = 0;' "$A" \
+    && grep -qxF '            (byte) GET_NOTIFICATION_ATTRIBUTES,' "$A" \
+    && [ "$(grep -c 'GET_NOTIFICATION_ATTRIBUTES' "$A")" = 4 ] \
+    || bad "PhoneAlert.request must start with ANCS command 0 (GetNotificationAttributes)"
+grep -nE 'android\.bluetooth|Log\.|SharedPreferences|File|Writer|OutputStream' "$A" && bad "PhoneAlert holds no Bluetooth and keeps nothing (above)"
+grep -n 'Log\.' "$P" | grep -vE '^[0-9]+: *Log\.[iw]\(TAG, "[^"\\]*"\);$' && bad "PhoneAlerts logs fixed text only, one call per line, never a notification (above)"
+grep -nE 'SharedPreferences|File|Writer|OutputStream' "$P" && bad "PhoneAlerts keeps nothing (above)"
+grep -nE 'System\.(out|err)|Log\.|printStackTrace' src/app/binnacle/AlertBanner.java "$A" && bad "the banner and PhoneAlert never log (above)"
+grep -nE 'System\.(out|err)|printStackTrace' "$P" && bad "PhoneAlerts logs only through Log with fixed text (above)"
+
+# 6e. BluetoothKeepOn (owner OK 9 Dec): turns the dash's Android Bluetooth back on after the car
+#     service turned it off for a sleep, only while the screen is off, at most TRIES times per
+#     sleep, only with its switch on. One enable(), nothing else: never disable, pair, scan or
+#     connect. check_bytecode.sh pins the same calls.
+[ "$(grep -c '\.enable(' "$K")" = 1 ] && grep -qxF '        boolean asked = a.enable();' "$K" \
+    && grep -qxF '        if (power == null || power.isInteractive()) return;   // only while the car sleeps' "$K" \
+    && grep -qxF '        if (a == null || a.isEnabled() || tries[0] >= TRIES) return;' "$K" \
+    && grep -qxF '        if (!prefs.getBoolean(KEY, DEFAULT)) return;' "$K" \
+    && grep -qxF '    static final int TRIES = 3;' "$K" && grep -qxF '    static final boolean DEFAULT = false;' "$K" \
+    || bad "BluetoothKeepOn: one enable(), only with the switch on, the screen off and fewer than 3 tries"
+grep -nE '\.(disable|setName|createBond|removeBond|startDiscovery|cancelDiscovery|setScanMode|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|connectGatt|factoryReset)\(' "$K" \
+    && bad "BluetoothKeepOn may only turn Bluetooth on (above)"
+# its trace (owner OK 11 Dec) keeps states and its own steps only: never a device, a name or an address
+grep -nE 'BluetoothDevice|EXTRA_DEVICE|getAddress|getName|getParcelableExtra' "$K" \
+    && bad "BluetoothKeepOn never names a device (its trace keeps no names or addresses)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail

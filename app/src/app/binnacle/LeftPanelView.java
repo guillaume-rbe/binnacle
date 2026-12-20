@@ -135,7 +135,6 @@ public class LeftPanelView extends View {
         // as the centre's dial comes in: the gears and indicators slide up, the rest cross-fades
         stepDial();
         float d = dialShown, compact = 1f - d;
-        card.track();   // a drive off ends a swipe on the card even while it is hidden
         DashApp app = DashApp.get(getContext());
         if (compact > 0) dial.draw(c, app, car, cx, DIAL_Y, compact, car.autopilot ? 1 : 0);
         float gears = lerp(GEARS_COMPACT, GEARS_DRIVE, d), turns = lerp(TURNS_COMPACT, TURNS_DRIVE, d);

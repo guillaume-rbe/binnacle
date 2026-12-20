@@ -8,9 +8,13 @@ import android.os.SystemClock;
 import android.util.Log;
 
 /**
- * CarPlay auto-connect (Apps → Settings → General, off by default; issue #90): when the dash starts
+ * CarPlay auto-connect (Apps → Display, off by default; issue #90): when the dash starts
  * and when the screen comes back on after the car slept, CarPlay is started the same way the dock's
- * CarPlay button starts it, but behind the dash. Nothing shows while it tries: someone else in the
+ * CarPlay button starts it, but behind the dash. It waits for the brake pedal first (it wakes the car and speed data starts: {@link BrakeWake}):
+ * the car also wakes by itself while parked, and such a wake connected the owner's iPhone from
+ * inside the house (3 Dec 2026). Only the brake counts (owner, 19 Dec): not a door, so a passenger
+ * getting in can't have the dash take the owner's iPhone, and not a gear, which comes after it.
+ * Nothing shows while it tries: someone else in the
  * car (no paired iPhone in range) sees no "Connecting" window and no "couldn't connect". If the
  * iPhone connects, CarPlay either stays in the background (music, calls, Now playing) or comes up in
  * the centre window, as chosen. If it hasn't connected within WINDOW_MS, or xcertplay gives up
@@ -51,6 +55,13 @@ final class CarPlayAuto {
     /** A start or wake is waiting for the link or the car's Bluetooth. */
     private static boolean pending;
     private static long waitingSince;
+    /**
+     * The brake woke the car since it last slept. Kept by DashApp for the whole process (seeCar,
+     * carSleeps), so a brake seen while the dash screen is closed (another app in front) still counts.
+     */
+    private static boolean someoneIn;
+    /** waitingSince was reset when someone was first seen at the car (the Bluetooth wait counts from then). */
+    private static boolean counted;
     /** start() was sent by us and the outcome isn't known yet; given up at attemptUntil (uptime). */
     private static boolean attempt;
     private static long attemptUntil;
@@ -105,10 +116,22 @@ final class CarPlayAuto {
         handler.removeCallbacksAndMessages(null);
     }
 
+    /** Live car data (DashApp: a run of speed messages, BrakeWake; not the demo feed). */
+    static void seeCar(boolean atCar) {
+        if (atCar) someoneIn = true;
+    }
+
+    /** The car went to sleep (screen off while parked): the next wake waits for someone again. */
+    static void carSleeps() {
+        someoneIn = false;
+        pending = false;   // a wake nobody came to ends here (the dash screen, if any, also stops its look)
+    }
+
     private void request(String why) {
         if (OFF.equals(mode(prefs))) return;
-        Log.i(TAG, "CarPlay auto-connect: " + why);
+        Log.i(TAG, "CarPlay auto-connect: " + why + (someoneIn ? "" : "; waiting for the brake"));
         pending = true;
+        counted = someoneIn;
         waitingSince = SystemClock.uptimeMillis();
         arm(FIRST_LOOK_MS);
     }
@@ -129,6 +152,12 @@ final class CarPlayAuto {
                 pending = false;
                 Log.i(TAG, "CarPlay auto-connect: CarPlay needs setting up; not trying");
                 return;
+            }
+            if (!someoneIn) { arm(WAIT_STEP_MS); return; }   // nobody at the car yet: look again until the car sleeps
+            if (!counted) {
+                counted = true;
+                waitingSince = SystemClock.uptimeMillis();
+                Log.i(TAG, "CarPlay auto-connect: someone at the car");
             }
             boolean waited = SystemClock.uptimeMillis() - waitingSince >= MAX_WAIT_MS;
             if (!waited && !StartupVolume.carBluetoothAudio(context)) { arm(WAIT_STEP_MS); return; }

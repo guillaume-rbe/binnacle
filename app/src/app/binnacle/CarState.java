@@ -20,6 +20,8 @@ public final class CarState {
     static final int TPMS_PLACEHOLDER_MIN = 60000;
     /** Parking-sensor value meaning "nothing detected". */
     static final int SENSOR_NONE = 255;
+    /** carspeed the CAN box sends when it has no speed (issue #187: while charging, and briefly at wake-up). */
+    static final int SPEED_NONE = 255;
 
     // code 10: speed / energy
     public int speed;                     // km/h (or mph, see speedUnit)
@@ -34,6 +36,22 @@ public final class CarState {
     /** Speed in km/h whatever unit the car reports, for thresholds; -1 while unknown. */
     public float speedKmh() {
         return speed < 0 ? -1 : speedInMph() ? speed * 1.609344f : speed;
+    }
+
+    /**
+     * The speed to keep for a new carspeed. The box sends 255 when it has no speed (issue #187: in
+     * Park while charging, and for under 200 ms when the car wakes); it only sends changes, so a 255
+     * can stand for hours. In Park that is 0, as the car shows. In any other gear the last real
+     * speed stays until the next reading, so the feed watchdog and the camera's speed checks keep
+     * working (a "--" would read as standing still to them). Only exactly 255: the field may be a
+     * byte, so a real 255 km/h would look the same and can't be told apart.
+     */
+    /** The last carspeed was 255 (see {@link #speedFrom}). */
+    boolean noSpeed;
+
+    static int speedFrom(int raw, int previous, int gear) {
+        if (raw != SPEED_NONE) return raw;
+        return gear == GEAR_P ? 0 : previous;
     }
     public int speedLimit;
     public boolean speedLimitOn;
@@ -61,7 +79,7 @@ public final class CarState {
     public boolean lowBeamKnown;
     /**
      * Code 18 curtLevel 0-100: the screen brightness the car sets for the unit (it follows the
-     * Tesla's own display brightness: 44-100 by day, 15 at night on 29 Oct). -1 until known.
+     * Tesla's own display brightness, 29 Oct logs: 76-100 by day, 28-48 in a dim garage by day, 15 at night). -1 until known.
      */
     public int screenLevel = -1;
     /** Fog lights, auto high beam, Auto Hold and the seatbelt warning (stock icons: front_light, back_light, auto_light, hold, safe_line). */
@@ -94,7 +112,7 @@ public final class CarState {
 
     /** Back to "nothing received yet" (every value shows "--"), e.g. when switching demo/live feed. */
     public void reset() {
-        speed = -1; speedUnit = "km/h"; speedLimit = 0; speedLimitOn = false; power = 0; regen = false;
+        speed = -1; noSpeed = false; speedUnit = "km/h"; speedLimit = 0; speedLimitOn = false; power = 0; regen = false;
         soc = -1; gear = GEAR_UNKNOWN; odometer = -1; distUnit = "km"; outsideTemp = Float.NaN; jhmail = -1;
         turnLeft = turnRight = lowBeam = highBeam = position = autopilot = charging = false;
         lowBeamKnown = false;
@@ -144,7 +162,11 @@ public final class CarState {
                 screenLevel = num(b, "curtLevel", screenLevel);
                 break;
             case 10:
-                speed = num(b, "carspeed", speed);
+                if (b.containsKey("carspeed")) {
+                    int raw = num(b, "carspeed", speed);
+                    noSpeed = raw == SPEED_NONE;
+                    speed = speedFrom(raw, speed, gear);
+                }
                 speedUnit = str(b, "speedunit", speedUnit);
                 speedLimit = num(b, "speedlimit", speedLimit);
                 speedLimitOn = bool(b, "speedlimitsw", speedLimitOn);
@@ -160,6 +182,7 @@ public final class CarState {
             case 11:
                 soc = num(b, "batterylevel", soc);
                 gear = num(b, "gear", gear);
+                if (noSpeed && gear == GEAR_P) speed = 0;   // a 255 that came before the gear (#187)
                 odometer = num(b, "totalmail", (int) odometer);
                 distUnit = str(b, "distunit", distUnit);
                 outsideTemp = flt(b, "enginetemp", outsideTemp);

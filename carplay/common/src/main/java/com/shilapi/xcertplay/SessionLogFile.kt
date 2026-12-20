@@ -75,8 +75,30 @@ internal class SessionLogFile(
         }
     }
     fun append(line: String) = enqueue { line }
-    fun appendTimestamped(message: String, timestampMillis: Long) = enqueue {
-        "${formatter.format(Date(timestampMillis))}  $message"
+    fun appendTimestamped(message: String, timestampMillis: Long) {
+        clockJump(timestampMillis)?.let { jump -> enqueue { jump } }
+        enqueue { "${formatter.format(Date(timestampMillis))}  $message" }
+    }
+
+    private var lastWallMillis = Long.MIN_VALUE
+    private var lastMonoNanos = 0L
+
+    /**
+     * A marker when the wall clock moved more than 2 s away from the monotonic one since the last
+     * line (owner's drive, 5 Dec: the dash clock jumped about 100 s back and forth, which faked
+     * and hid gaps in the log). Rarely also a deep sleep, during which the monotonic clock stops.
+     */
+    @Synchronized
+    private fun clockJump(wallMillis: Long): String? {
+        val mono = System.nanoTime()
+        val previousWall = lastWallMillis
+        val previousMono = lastMonoNanos
+        lastWallMillis = wallMillis
+        lastMonoNanos = mono
+        if (previousWall == Long.MIN_VALUE) return null
+        val drift = (wallMillis - previousWall) - (mono - previousMono) / 1_000_000L
+        if (kotlin.math.abs(drift) <= CLOCK_JUMP_MILLIS) return null
+        return "LOG CLOCK JUMP ${if (drift > 0) "+" else ""}${drift / 1000.0} s (wall clock vs monotonic since the last line)"
     }
     /** Raw capture is best-effort: reserve queue space for connection records, never stall video. */
     fun appendVideoPacket(
@@ -306,6 +328,7 @@ internal class SessionLogFile(
 
     private companion object {
         const val MAX_BYTES = 30 * 1024 * 1024
+        const val CLOCK_JUMP_MILLIS = 2_000L
         const val MAX_PENDING_RECORDS = 4096
         const val MAX_PENDING_VIDEO_BYTES = 8 * 1024 * 1024L
         const val RETENTION_MARKER_RESERVE = 512

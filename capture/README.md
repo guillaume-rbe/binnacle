@@ -16,7 +16,7 @@ A small separate Android app that records the car data the head unit publishes, 
 
 ## Starting and stopping
 - Open **Binnacle logger** and tap **Start recording** or **Stop recording**. A notification shows while it records.
-- The car's sleep force-stops it. If you want it running on every drive, turn on Apps & settings → Advanced → **Drive logger: start with the dash** in Binnacle (off by default).
+- The car's sleep force-stops it. If you want it running on every drive, turn on Apps & settings → Advanced → **Drive Logger app autostart** in Binnacle (off by default).
 - Only Binnacle can start it: the service needs `app.binnacle.permission.CONTROL_LOGGER`, a signature permission, so only apps signed with the same key qualify.
 
 ## Build and install

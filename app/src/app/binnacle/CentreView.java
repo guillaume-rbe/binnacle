@@ -145,7 +145,7 @@ public class CentreView extends View {
     private float reportedDial = -1;
     private final SpeedDial dial = SpeedDial.big();
     /** The dial's digits centre in the window box (design px of the 1212 x 692 box); the ring sits lower (SpeedDial.big). */
-    private static final float DIAL_X = 606, DIAL_Y = 328;
+    private static final float DIAL_X = 606, DIAL_Y = 340;   // 328 until 4 Dec (owner: a little lower, under the banner)
     /** The STOP sign's centre beside the dial's digits (digits: 247 px, baseline DIAL_Y + 22). */
     private static final float STOP_BESIDE_DX = 190, STOP_BESIDE_DY = -64;
 
@@ -162,27 +162,6 @@ public class CentreView extends View {
         if (d == reportedDial || dialListener == null) return;
         reportedDial = d;
         dialListener.onDialShown(d);
-    }
-
-    /**
-     * What xcertplay says it is doing while CarPlay connects behind the dash (auto-connect, or a
-     * session started before the centre showed it), or null. Shown as a chip so the wait isn't blank.
-     */
-    private String carplayStage;
-    /** Keeps the chip on one line next to the others. */
-    private static final int CARPLAY_STAGE_MAX = 34;
-
-    void setCarPlayStage(String stage) {
-        String s = null;
-        if (stage != null) {
-            s = stage.trim();
-            if (s.isEmpty()) s = "CONNECTING";
-            if (s.length() > CARPLAY_STAGE_MAX) s = s.substring(0, CARPLAY_STAGE_MAX - 1).trim() + "…";
-            s = "CARPLAY · " + s.toUpperCase();
-        }
-        if (s == null ? carplayStage == null : s.equals(carplayStage)) return;
-        carplayStage = s;
-        invalidate();
     }
 
     /** The camera is over the centre window (DashActivity): the window takes its rounder corner. */
@@ -392,6 +371,8 @@ public class CentreView extends View {
 
     /** The LED strip, its glow and light spill are red; the gutter's breathing stays blue (owner, 12 Nov). */
     private static final int STRIP_RED = 0xffff3b30;
+    /** How far the red light falls below the LEDs: short, so it stays off a banner card's text (34 until 4 Dec). */
+    private static final float SPILL_H = 18;
 
     private boolean drawAttention(Canvas c, long now) {
         if (car.driverWarning != 0) attentionUntil = now + ATTENTION_MIN_MS;
@@ -400,9 +381,10 @@ public class CentreView extends View {
         // the same scaled, inset, rounded window as onDraw (this runs in attentionOverlay)
         float s = attentionOverlay.getHeight() / Style.DESIGN_H, pad = 14;
         attentionBox.set(pad, pad, attentionOverlay.getWidth() / s - pad, Style.DESIGN_H - pad);
-        float top = attentionBox.top + 5, ledH = 7, cx = attentionBox.centerX();
+        // low enough that the glow above the LEDs stays inside the window (owner, 4 Dec: it was cut off)
+        float top = attentionBox.top + 8, ledH = 7, cx = attentionBox.centerX();
         if (attentionShader == null || attentionTop != top) {   // light spilling down from the LEDs
-            attentionShader = new LinearGradient(0, top, 0, top + 34, STRIP_RED, STRIP_RED & 0x00ffffff, Shader.TileMode.CLAMP);
+            attentionShader = new LinearGradient(0, top, 0, top + SPILL_H, STRIP_RED, STRIP_RED & 0x00ffffff, Shader.TileMode.CLAMP);
             attentionTop = top;
         }
         attentionSpill.setShader(attentionShader);
@@ -421,7 +403,8 @@ public class CentreView extends View {
         attentionClip.reset();
         attentionClip.addRoundRect(attentionBox, windowRadius(), windowRadius(), Path.Direction.CW);
         c.clipPath(attentionClip);
-        float half = attentionBox.width() / 2 - 10, pitch = half / ATTENTION_LEDS, ledW = pitch * 0.62f;
+        // the strip stops short of the rounded corners, which used to clip its outer LEDs
+        float half = attentionBox.width() / 2 - Math.max(windowRadius(), SCENE_RADIUS) - 12, pitch = half / ATTENTION_LEDS, ledW = pitch * 0.62f;
         float phase = (now % ATTENTION_PERIOD_MS) / (float) ATTENTION_PERIOD_MS;
         for (int i = 0; i < ATTENTION_LEDS; i++) {
             float d = (i + 0.5f) / ATTENTION_LEDS;                   // 0 = centre, 1 = edge
@@ -431,14 +414,20 @@ public class CentreView extends View {
             float level = fade * (0.18f + 0.82f * lit * lit);
             for (int side = -1; side <= 1; side += 2) {
                 float x = cx + side * (i + 0.5f) * pitch;
-                attentionBar.set(x - pitch / 2, top, x + pitch / 2, top + 34);
-                attentionSpill.setAlpha(Math.round(150 * level * lit));
+                attentionBar.set(x - pitch / 2, top, x + pitch / 2, top + SPILL_H);
+                // the outer few fade out, so the light below the strip has no hard end
+                float taper = Math.min(1f, (ATTENTION_LEDS - i) / 4f);
+                attentionSpill.setAlpha(Math.round(110 * level * lit * taper));
                 if (lit > 0) c.drawRect(attentionBar, attentionSpill);
-                attention.setColor(STRIP_RED);                        // glow
-                attention.setAlpha(Math.round(140 * level * (0.3f + 0.7f * lit)));
-                attentionBar.set(x - ledW / 2 - 4, top - 4, x + ledW / 2 + 4, top + ledH + 4);
+                attention.setColor(STRIP_RED);                        // glow: a wide faint halo, then a tighter one
+                float glow = level * (0.3f + 0.7f * lit);
+                attention.setAlpha(Math.round(55 * glow));
+                attentionBar.set(x - ledW / 2 - 7, top - 5, x + ledW / 2 + 7, top + ledH + 5);
+                c.drawRoundRect(attentionBar, 8, 8, attention);
+                attention.setAlpha(Math.round(110 * glow));
+                attentionBar.set(x - ledW / 2 - 3, top - 3, x + ledW / 2 + 3, top + ledH + 3);
                 c.drawRoundRect(attentionBar, 6, 6, attention);
-                attention.setColor(lit > 0.6f ? 0xffffe2de : 0xffff8a80);   // the LED itself, near white when hot
+                attention.setColor(Style.light ? STRIP_RED : lit > 0.6f ? 0xffffe2de : 0xffff8a80);   // the LED itself: near white when hot (dark), solid red on light (pale ones read as rings)
                 attention.setAlpha(Math.round(255 * level));
                 attentionBar.set(x - ledW / 2, top, x + ledW / 2, top + ledH);
                 c.drawRoundRect(attentionBar, 3, 3, attention);
@@ -813,7 +802,7 @@ public class CentreView extends View {
      * own colour behind it, Drive and Reverse only, faded with the hand-over. Shader cached.
      */
     private void drawScrim(Canvas c, float alpha) {
-        float cx = box.left + DIAL_X, cy = box.top + 280;
+        float cx = box.left + DIAL_X, cy = box.top + DIAL_Y - 48;
         if (scrimShader == null || scrimX != cx || scrimY != cy || scrimColour != Style.SCREEN) {
             int base = Style.SCREEN & 0x00ffffff;
             scrimShader = new RadialGradient(cx, cy, 340,
@@ -1024,8 +1013,7 @@ public class CentreView extends View {
         boolean onCar = blend == 0 && art != null && art.src != null && art.side != null && doorScene.canShow(car.doors);
         if (car.doors > 0 && !onCar) x = badge(c, x + 8, car.doorsText().toUpperCase(), Style.WARN);
         if (app.isDemo()) x = badge(c, x + 8, "DEMO DATA", Style.WARN);
-        // last: optional, so it never pushes a problem or the logger chip off (issue #90)
-        if (carplayStage != null) badge(c, x + 8, carplayStage, Style.ACCENT);
+        // CarPlay connecting behind the dash shows on the dock's CarPlay button, not as a chip (owner, 1 Dec)
     }
 
     private float badge(Canvas c, float x, String text, int col) {

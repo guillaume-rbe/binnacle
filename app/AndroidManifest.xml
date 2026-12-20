@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.binnacle"
-    android:versionCode="18" android:versionName="0.9.9">
+    android:versionCode="28" android:versionName="1.0.1">
     <!-- minSdk 21 / targetSdk 29: set in build.gradle.kts and by build.sh (AGP 9 refuses <uses-sdk> here). -->
 
     <!-- READ-ONLY: lets us RECEIVE the stock CAN feed (protectionLevel normal). Nothing is ever sent. -->
@@ -30,6 +30,14 @@
     <!-- Only for Advanced → Updates (Updater): hands this project's own release APK to Android's
          installer, which asks before installing and only accepts the same app signed with the same key. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Unit setup's Bluetooth name (BluetoothName): reads the dash's Bluetooth name and renames it
+         between "A007" and "CarPlay"; Phone notifications (PhoneAlerts, Bluetooth LE); and Keep Bluetooth
+         on while the car sleeps (BluetoothKeepOn), its one turn-on while the screen is off. Never turns
+         Bluetooth off, scans for, pairs or connects to the car. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- Keep Bluetooth on while the car sleeps (BluetoothKeepOn): a few seconds awake for its one try -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".DashApp"

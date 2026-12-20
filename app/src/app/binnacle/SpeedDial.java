@@ -69,10 +69,11 @@ final class SpeedDial {
     }
 
     /**
-     * The centre window's dial: R 380 with its centre 80 px below the digits' (owner's mock, 16 Nov:
-     * was R 300 round the digits), stroke 22 (in-car, 16 Nov: was 16), ticks and labels, digits 247.
+     * The centre window's dial: R 380 with its centre 98 px below the digits' (owner's mock, 16 Nov:
+     * was R 300 round the digits; 80 until 4 Dec, when the owner moved the ring down a little to
+     * clear the notification banner), stroke 22 (in-car, 16 Nov: was 16), ticks and labels, digits 247.
      */
-    static SpeedDial big() { return new SpeedDial(true, 380, 80, 22, 247, 22, Style.T_UNIT, 74); }
+    static SpeedDial big() { return new SpeedDial(true, 380, 98, 22, 247, 22, Style.T_UNIT, 74); }
 
     /** The left column's dial: R 136, stroke 8.8, no ticks or labels, digits 150. */
     static SpeedDial compact() { return new SpeedDial(false, 136, 0, 8.8f, 150, 57, 22, 98); }
@@ -202,7 +203,7 @@ final class SpeedDial {
         Style.size(digits, digitSize);
         digits.setColor(speed < 0 ? Style.DIM : Style.FG);
         digits.setAlpha(a);
-        Style.fit(digits, text, (radius - ringDrop) * 1.5f);
+        Style.fit(digits, text, (radius - Math.min(ringDrop, 80)) * 1.5f);   // the width it had before the ring moved down
         c.drawText(text, cx, digitsY + digitBase, digits);
         Style.size(unit, unitSize);
         unit.setColor(Style.MUTED);

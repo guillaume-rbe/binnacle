@@ -60,6 +60,9 @@ internal class VideoColourRenderer private constructor(
     private var colourOffset = FloatArray(3)
     private lateinit var surfaceTexture: SurfaceTexture
 
+    /** Told, on the GL thread, each time a picture reaches a screen Surface. */
+    @Volatile var onDrawn: ((Surface) -> Unit)? = null
+
     /** Where the decoder renders. Valid until [close]. */
     lateinit var inputSurface: Surface
         private set
@@ -186,7 +189,9 @@ internal class VideoColourRenderer private constructor(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, rgbTexture)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(rgbProgram, "uTexMatrix"), 1, false, IDENTITY, 0)
         drawQuad(rgbProgram)
-        if (!EGL14.eglSwapBuffers(display, windowSurface) && !drawFailureLogged) {
+        if (EGL14.eglSwapBuffers(display, windowSurface)) {
+            windowTarget?.let { onDrawn?.invoke(it) }
+        } else if (!drawFailureLogged) {
             drawFailureLogged = true
             Log.w(TAG, "video colour renderer swap failed: egl=0x${Integer.toHexString(EGL14.eglGetError())}")
         }

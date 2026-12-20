@@ -12,7 +12,8 @@ import java.util.EnumMap;
 /**
  * Unit setup (owner, 8 Nov): the changes the owner made by hand over adb, so that a new user who
  * only installs Binnacle gets the same unit. Each one is a pair of pinned LocalShell commands (on
- * and its undo), opt-in from setup's "Set up the unit" step or Settings → Unit, and listed
+ * and its undo), except BT_NAME, which goes through Android's own Bluetooth API (BluetoothName,
+ * no shell, on and off are null), opt-in from setup's "Set up the unit" step or Settings → Unit, and listed
  * with its undo in docs/UNIT-CHANGES.md. Nothing here touches the car, the MCU or CAN.
  *
  * LocalShell needs the unit's ADB on 127.0.0.1:5555, which a fresh unit only has after the one
@@ -62,7 +63,32 @@ final class UnitSetup {
         BT_VOLUME_FIX("Car Bluetooth volume fix",
                 LocalShell.Command.BT_VOLUME_FIX_ON, LocalShell.Command.BT_VOLUME_FIX_OFF, true, true),
         CARPLAY_CALLS("CarPlay calls",
-                LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false);
+                LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false),
+        /**
+         * Only Android Bluetooth: the stock module stops showing to phones (as "A007 ..." or the name
+         * set in the stock car settings), so ZLink can't connect. Off again = Restore ZLink (owner, 3 Dec).
+         */
+        STOCK_BT("Turn off the stock Bluetooth",
+                LocalShell.Command.STOCK_BT_OFF, LocalShell.Command.STOCK_BT_ON, true, false),
+        /**
+         * Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec).
+         * Binnacle's CarPlay follows it at its next session: "CarPlay" gives it the Binnacle names
+         * (the car on the iPhone and its Wi-Fi), "A007" the old ones (owner, 3 Dec).
+         */
+        BT_NAME("Name devices naturally", null, null, false, true),
+        /**
+         * The unit's power manager lets CarPlay start in the background (the dash binds to it to
+         * draw CarPlay and for auto-connect): its line in appPowerSaveConfig.xml (owner, 7 Dec; it
+         * was a hand step, docs/COMPATIBILITY.md).
+         */
+        CARPLAY_BACKGROUND("Let CarPlay start in the background",
+                LocalShell.Command.CARPLAY_BACKGROUND_ON, LocalShell.Command.CARPLAY_BACKGROUND_OFF, true, false),
+        /**
+         * The same for the drive logger, so Apps → Advanced → Drive Logger app autostart works
+         * (owner, 7 Dec). Turning that switch on or off sets this too ({@link #followLoggerAutostart}).
+         */
+        LOGGER_BACKGROUND("Let the drive logger start by itself",
+                LocalShell.Command.LOGGER_BACKGROUND_ON, LocalShell.Command.LOGGER_BACKGROUND_OFF, true, false);
 
         final String title;
         final LocalShell.Command on, off;
@@ -82,7 +108,7 @@ final class UnitSetup {
             this.off = off;
             this.needsRestart = needsRestart;
             this.anySoftware = anySoftware;
-            this.needsRoot = on.shell.contains("su 0") || off.shell.contains("su 0");
+            this.needsRoot = on != null && (on.shell.contains("su 0") || off.shell.contains("su 0"));
         }
 
         /** Can't be changed on this unit: it needs root and the unit (which answered) has none. */
@@ -99,8 +125,20 @@ final class UnitSetup {
         boolean applies(Context c) {
             switch (this) {
                 case ANDROID_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
+                // ZLink needs the stock module: offered only once Binnacle's CarPlay has shown CarPlay
+                // on this unit (owner, 3 Dec), or while it is off, so it can be turned back on. It sets
+                // the same property as ANDROID_BT (1 instead of 2), so it turns Android Bluetooth on as
+                // well; setup's one button applies ANDROID_BT first, then this
+                case STOCK_BT: return stockBtWasOff || (installed(c, XCERTPLAY) && carPlaySeen(c));   // undo even without xcertplay (Codex)
+                // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
+                // factory name (or ours): a name the owner chose by hand is left alone
+                case BT_NAME: return installed(c, XCERTPLAY) && btNameOffered;
                 case STOCK_CAMERA: return installed(c, Launch.CAMERA.getPackageName());
                 case STOCK_TOASTS: return installed(c, Launch.STOCK_DASH.getPackageName());
+                case CARPLAY_BACKGROUND: return installed(c, XCERTPLAY);
+                // with the logger's autostart on only: that switch sets and clears it ({@link #followLoggerAutostart})
+                case LOGGER_BACKGROUND: return installed(c, DashApp.LOGGER_PKG)
+                        && DashApp.get(c).prefs().getBoolean(LOGGER_AUTOSTART_KEY, false);
                 default: return true;
             }
         }
@@ -117,6 +155,24 @@ final class UnitSetup {
                     && DashApp.get(c).prefs().getBoolean(CameraPane.SEEN_KEY, false);
             return true;
         }
+    }
+
+    /** BluetoothName.applies() as of the last read(): it asks Android Bluetooth, which read() does off the main thread. */
+    private static volatile boolean btNameOffered;
+
+    /** STOCK_BT was on at the last read(), so its switch stays offered (to turn it back on). */
+    private static volatile boolean stockBtWasOff;
+
+    /** Set once Binnacle's CarPlay has streamed on this unit (DashActivity): it works here without ZLink. */
+    static final String CARPLAY_SEEN_KEY = "carplay_seen";
+
+    static boolean carPlaySeen(Context c) {
+        return DashApp.get(c).prefs().getBoolean(CARPLAY_SEEN_KEY, false);
+    }
+
+    static void carPlayStreamed(Context c) {
+        android.content.SharedPreferences p = DashApp.get(c).prefs();
+        if (!p.getBoolean(CARPLAY_SEEN_KEY, false)) p.edit().putBoolean(CARPLAY_SEEN_KEY, true).apply();
     }
 
     /** What is in place now. */
@@ -139,6 +195,8 @@ final class UnitSetup {
         Status s = new Status();
         PackageManager pm = c.getPackageManager();
         s.on.put(Change.STOCK_CAMERA, disabled(pm, STOCK_CAMERA));
+        btNameOffered = BluetoothName.applies();
+        s.on.put(Change.BT_NAME, BluetoothName.isOn());
         s.on.put(Change.CARPLAY_CALLS, installed(c, XCERTPLAY)
                 && pm.checkPermission("android.permission.CALL_PHONE", XCERTPLAY) == PackageManager.PERMISSION_GRANTED
                 && disabled(pm, DIALER_INCALL));
@@ -163,9 +221,24 @@ final class UnitSetup {
             }
             s.on.put(Change.ADB_KEEP, out.contains("adb=5555"));
             s.on.put(Change.GPS_DUMPS, out.contains("dumps=0"));
-            s.on.put(Change.ANDROID_BT, out.contains("bt=2"));
+            // 2: both radios; 1: Android Bluetooth only (STOCK_BT). Either way Android Bluetooth is on.
+            boolean androidOnly = out.contains("bt=1 ");
+            s.on.put(Change.ANDROID_BT, out.contains("bt=2 ") || androidOnly);
+            s.on.put(Change.STOCK_BT, androidOnly);
+            stockBtWasOff = androidOnly;
             s.on.put(Change.BT_VOLUME_FIX, out.contains("absvol=true"));
             s.on.put(Change.STOCK_TOASTS, out.contains("TOAST_WINDOW: ignore"));
+            if (s.root) {
+                // its own try: a failed read leaves only these two unknown (shown off), not the whole unit
+                try {
+                    cmd = LocalShell.Command.POWER_STATUS;
+                    String listed = LocalShell.run(cmd);
+                    s.on.put(Change.CARPLAY_BACKGROUND, listed.contains("name=\"" + XCERTPLAY + "\""));
+                    s.on.put(Change.LOGGER_BACKGROUND, listed.contains("name=\"" + DashApp.LOGGER_PKG + "\""));
+                } catch (Exception ignored) {
+                    // left unknown
+                }
+            }
         } catch (ConnectException e) {
             s.reachable = false;
         } catch (Exception e) {
@@ -175,10 +248,62 @@ final class UnitSetup {
         return s;
     }
 
-    /** Turns one change on or off (its undo). Throws with the shell's reply if it didn't work. */
-    static void set(Change ch, boolean wantOn) throws Exception {
+    /**
+     * Turns one change on or off (its undo). Throws with the shell's reply if it didn't work.
+     * One at a time (Codex): the two background-start changes edit the same file through the same
+     * temporary copy, so two switches tapped together must not run their edits at once.
+     */
+    static synchronized void set(Change ch, boolean wantOn) throws Exception {
+        if (ch == Change.BT_NAME) { BluetoothName.set(wantOn); return; }
+        // Android Bluetooth going off: put its factory name back first, while it can still be
+        // changed (with the radio off the Bluetooth name row isn't shown, so it couldn't be undone)
+        if (ch == Change.ANDROID_BT && !wantOn && BluetoothName.isOn()) BluetoothName.set(false);
         LocalShell.Command cmd = wantOn ? ch.on : ch.off;
         LocalShell.run(cmd);
+    }
+
+    /** The drive logger's autostart switch (Apps → Advanced; DashActivity.startLogger). */
+    static final String LOGGER_AUTOSTART_KEY = "logger_autostart";
+
+    /**
+     * The logger's autostart switch changed: let the logger start in the background too, or stop
+     * that (owner, 7 Dec: the switch should be all it takes), as the switch is set now. True when the line changed, so the
+     * unit needs a restart; false when it was already so. Throws if the unit can't be changed
+     * (no unlocked ADB, no root, or the shell failed). Blocking.
+     */
+    static synchronized boolean followLoggerAutostart(Context c) throws Exception {
+        // the switch as it is now: taps in quick succession run one after another, the last one wins
+        boolean on = DashApp.get(c).prefs().getBoolean(LOGGER_AUTOSTART_KEY, false);
+        if (!installed(c, DashApp.LOGGER_PKG)) return false;
+        Status st = read(c);
+        if (!st.reachable) throw new Exception(st.problem != null ? st.problem : "the unit isn't unlocked");
+        if (!st.root) throw new Exception("needs root, which this unit doesn't have");
+        if (st.isOn(Change.LOGGER_BACKGROUND) == on) return false;
+        set(Change.LOGGER_BACKGROUND, on);
+        return true;
+    }
+
+    /** Restarts the unit, a couple of seconds after it returns (only after the user confirmed). */
+    static void restart() throws Exception {
+        LocalShell.Command cmd = LocalShell.Command.RESTART;
+        LocalShell.run(cmd);
+    }
+
+    /**
+     * For Remove Binnacle: turns the stock Bluetooth module back on (Restore ZLink) if STOCK_BT
+     * turned it off, and only then (on a unit without Android Bluetooth, the value 2 would turn
+     * that on as well). No answer at all means ADB is off, so Binnacle never turned it off.
+     * Throws if it is (or may still be) off afterwards.
+     */
+    static void restoreStockBt() throws Exception {
+        String out;
+        try {
+            LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
+            out = LocalShell.run(cmd);
+        } catch (ConnectException e) {
+            return;
+        }
+        if (out.contains("bt=1 ")) set(Change.STOCK_BT, false);
     }
 
     /**
@@ -249,6 +374,52 @@ final class UnitSetup {
             return pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
         } catch (RuntimeException e) {
             return false;
+        }
+    }
+
+    /** Set once CarPlay holds the answer permission on a dash with CarPlay calls on: never added again. */
+    private static final String ANSWER_ADDED = "carplay_answer_added";
+
+    /**
+     * CarPlay calls switched on before CarPlay could answer calls (owner OK 19 Dec: add it by
+     * itself, once): CarPlay may then also answer calls, so a call answered on the iPhone is
+     * answered in Telecom too and the firmware's in-call screen-off doesn't fire. Only on a dash
+     * with every other part of CarPlay calls in place and a CarPlay that asks for it; never again
+     * once it has been held (a revoke by hand stays). Slow: off the main thread.
+     */
+    static void addAnswerPermission(Context c) {
+        android.content.SharedPreferences prefs = DashApp.get(c).prefs();
+        if (prefs.getBoolean(ANSWER_ADDED, false) || !installed(c, XCERTPLAY)) return;
+        PackageManager pm = c.getPackageManager();
+        String answer = LocalShell.ANSWER_CALLS;
+        if (pm.checkPermission(answer, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean(ANSWER_ADDED, true).apply();
+            return;
+        }
+        if (grantedIfAsked(pm, answer)                  // this CarPlay doesn't ask for it (yet)
+                || pm.checkPermission("android.permission.CALL_PHONE", XCERTPLAY) != PackageManager.PERMISSION_GRANTED
+                || !disabled(pm, DIALER_INCALL)) return;
+        try {
+            LocalShell.Command cmd = LocalShell.Command.CARPLAY_ANSWER;
+            LocalShell.run(cmd);
+            if (pm.checkPermission(answer, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) {
+                prefs.edit().putBoolean(ANSWER_ADDED, true).apply();
+                android.util.Log.i("Binnacle", "CarPlay calls: CarPlay may now answer calls");
+            }
+        } catch (Exception e) {
+            android.util.Log.w("Binnacle", "CarPlay calls: couldn't let CarPlay answer calls: " + e.getMessage());
+        }
+    }
+
+    /** CarPlay holds the permission, or its version doesn't ask for it. */
+    private static boolean grantedIfAsked(PackageManager pm, String permission) {
+        if (permission == null) return true;
+        if (pm.checkPermission(permission, XCERTPLAY) == PackageManager.PERMISSION_GRANTED) return true;
+        try {
+            String[] asked = pm.getPackageInfo(XCERTPLAY, PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return asked == null || !java.util.Arrays.asList(asked).contains(permission);
+        } catch (PackageManager.NameNotFoundException e) {
+            return true;
         }
     }
 

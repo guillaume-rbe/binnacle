@@ -33,6 +33,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private DashApp app;
     private LeftPanelView left;
     private CentreView centre;
+    private AlertBanner banner;
     private CameraPane camera;
     /** CarPlay in the dash's own window (xcertplay's service), when xcertplay allows it. */
     private CarPlayLink carplayLink;
@@ -78,6 +79,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right = new RightPanelView(this, app);
         right.setDockListener(this);
         SwipeCard.link(left.card, right.card);          // a page shows in one column at a time
+        left.card.setPlayer(cardCarPlay);
+        right.card.setPlayer(cardCarPlay);
+        left.card.setOnPage(turnCheck);
+        right.card.setOnPage(turnCheck);
         centre.setDialListener(new CentreView.DialListener() {
             @Override public void onDialShown(float shown) { left.onDialShown(shown); }
         });
@@ -97,6 +102,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 if (right != null) right.card.setCarPlayCentre(!on && carplayMode == CARPLAY_CENTRE);
                 if (left != null) left.setCentreCovered(on || carplayMode == CARPLAY_CENTRE);
                 if (centre != null) centre.setCameraUp(on);
+                refreshTurn();      // no next-turn card over the camera
                 // the Camera button keeps its highlight while the camera is up (no timeout), so OK
                 // closes it again; once it closes, the highlight times out as usual
                 if (focus == RightPanelView.DOCK_CAMERA) setFocus(focus);
@@ -131,6 +137,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 carplay.layout(ci, ci, w - ci, h - ci);
                 camera.layout(inset, inset, w - inset, h - inset);
                 centre.attentionOverlay.layout(0, 0, w, h);
+                banner.layout(0, 0, w, h);
                 if (carplayMode != CARPLAY_FULL) { centreW = w - 2 * inset; centreH = h - 2 * inset; }
                 noteCarPlaySizes();   // declared before CarPlay is first shown
             }
@@ -138,10 +145,21 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre);
         centreFrame.addView(carplay);      // below the camera: the camera covers CarPlay, its sound goes on
         centreFrame.addView(camera);
-        centreFrame.addView(centre.attentionOverlay);   // above the camera
+        // the red "pay attention" strip, above the camera (it only draws; touches go through)
+        centreFrame.addView(centre.attentionOverlay);
+        banner = new AlertBanner(this, app);
+        // phone notifications and the next turn, over the dash and over the strip, which still shows either
+        // side of the card and in the blue gutter (owner, 4 Dec); the banner never draws over the camera
+        centreFrame.addView(banner);
+        banner.setOnAlertTap(new Runnable() {           // a tapped notification brings up CarPlay to deal with it (owner, 4 Dec)
+            @Override public void run() {
+                if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
+            }
+        });
         root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
         root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         setContentView(root);
+        restoreArrival(state);      // before the link: its first "no route" then leaves it up
         // no storage permission: the car renders are bundled (or in this app's own files dir)
         carplayLink.bind();     // false when xcertplay is missing or signed differently: its own screen then
         app.setCarPlayEnder(endCarPlay);   // Settings' End CarPlay card ends the session through this
@@ -155,24 +173,47 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * was still in the centre and started at once, before the car's Bluetooth was back (owner,
      * 5 Nov). So when the screen goes off while parked, CarPlay ends and the dash goes back to its own view; on
      * wake CarPlay waits for a tap on CarPlay (the owner's choice), unless CarPlay auto-connect is
-     * on (CarPlayAuto: it waits for the car's Bluetooth audio first, then tries behind the dash).
+     * on (CarPlayAuto: it waits for the brake, then the car's Bluetooth audio, then tries behind the dash).
      */
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) { carplayAuto.onScreenOn(); return; }
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                if (app.wokeFromSleepDuringCall()) endForCarSleep();   // the car slept during a call
+                carplayAuto.onScreenOn();
+                return;
+            }
+            carElsewhere.reset();   // a wake gives Android its own 30 s to bring the car back
             // the car sleeps only when parked: a screen time-out behind another app while driving
             // (Android's 10 min, the dash keeps its own screen on) must not end CarPlay, nor an
             // auto-connect attempt (it keeps its 90 s limit and its show-on-connect)
             if (app.car.moving() || app.car.speedKmh() >= 1) return;
-            carplayAuto.onScreenOff();   // CarPlay is ended just below
-            if (carplayMode != CARPLAY_OFF) showCarPlay(CARPLAY_OFF);
-            if (carplayLink.connected() && CarPlayLink.running(carplayLink.state())) carplayLink.disconnect();
+            // During a call this is the firmware's Telecom, not the car sleeping: it turns the
+            // screen off 5 s after a call goes active, and CarPlay turns it straight back on
+            // (CallScreenWake in carplay/). Ending CarPlay here dropped a call made in Park
+            // (owner's car, 9 Dec). Decided now, not after a delay: the unit can suspend within a
+            // second of the car's screen-off. If the car really slept, the next screen-on finds the
+            // screen was off too long and ends CarPlay then (DashApp.wokeFromSleepDuringCall).
+            if (StartupVolume.inCall(DashActivity.this)) {
+                android.util.Log.i("binnacle", "screen off in Park during a call: CarPlay kept");
+                return;
+            }
+            endForCarSleep();
         }
     };
+
+    /** The car sleeps: CarPlay ends and the dash goes back to its own view (CarPlay waits for a tap, or auto-connect). */
+    private void endForCarSleep() {
+        carplayAuto.onScreenOff();   // CarPlay is ended just below
+        if (carplayMode != CARPLAY_OFF) showCarPlay(CARPLAY_OFF);
+        if (carplayLink.connected() && CarPlayLink.running(carplayLink.state())) carplayLink.disconnect();
+    }
 
     @Override protected void onDestroy() {
         destroying = true;      // the unbind below is not xcertplay going away
         handler.removeCallbacks(carplayLost);
+        handler.removeCallbacks(carElsewhereLook);
+        handler.removeCallbacks(redrawCards);
+        handler.removeCallbacks(arrivalEnd);
         carplayAuto.release();
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
         // closed for good (not recreated): nothing will hear CarPlay end, so scanning goes back on now
@@ -205,9 +246,193 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     /** What CarPlay is playing, for the Now playing page of both swipe cards (null: nothing). */
     private void setNowPlaying(NowPlaying now) {
+        pausedHere.heard(now == null ? null : now.playing, SystemClock.uptimeMillis());
         right.card.setNowPlaying(now);
         left.card.setNowPlaying(now);
+        refreshTurn();      // music coming or going can move Navigation between the cards
     }
+
+    /**
+     * The iPhone's latest Now playing and whether CarPlay is connected. The iPhone sends Now playing
+     * over Bluetooth as soon as that link opens, before it joins CarPlay's Wi-Fi, and keeps it up on
+     * an attempt that never connects (owner, 4 Dec: the card showed music while CarPlay was still
+     * connecting). So the card shows it only once CarPlay is connected, as the dock button's green.
+     */
+    private NowPlaying latestNowPlaying;
+    private boolean carplayConnected;
+
+    /**
+     * While CarPlay is connected, a look every few seconds for the car's Bluetooth audio; a note
+     * when the car has been on another device for a while (CarElsewhere; owner, 9 Dec: a call's
+     * sound came out of the dash because the car had taken the iPhone directly). Reads only. Over
+     * the outside temperature, or as a toast while CarPlay fills the screen and hides that panel.
+     */
+    static final String CAR_BT_SEEN = "car_bt_seen";
+    private static final String CAR_ELSEWHERE = "Car isn't on CarPlay's Bluetooth";
+    private final CarElsewhere carElsewhere = new CarElsewhere();
+    private long lastCarLook = -1;
+    private final Runnable carElsewhereLook = new Runnable() {
+        @Override public void run() {
+            if (!carplayConnected || destroying || !resumed) return;   // onResume starts it again
+            long now = SystemClock.uptimeMillis();
+            // a gap (the dash was behind another app): what happened meanwhile is unknown, so wait afresh
+            if (lastCarLook >= 0 && now - lastCarLook > 2 * CarElsewhere.STEP_MS) carElsewhere.reset();
+            lastCarLook = now;
+            boolean carAudio = StartupVolume.carBluetoothAudio(DashActivity.this);
+            if (carAudio != carAudioSeen) { carAudioSeen = carAudio; redrawCards.run(); }   // the play button
+            android.content.SharedPreferences prefs = app.prefs();
+            if (carAudio && !prefs.getBoolean(CAR_BT_SEEN, false)) prefs.edit().putBoolean(CAR_BT_SEEN, true).apply();
+            android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            // the dash in front too: a note drawn under another app would count as seen
+            boolean awake = (power == null || power.isInteractive()) && resumed;
+            if (carElsewhere.step(now, true, awake, carAudio, prefs.getBoolean(CAR_BT_SEEN, false))) {
+                android.util.Log.i("binnacle", "car's Bluetooth audio missing for "
+                        + CarElsewhere.AFTER_MS / 1000 + " s with CarPlay connected: note shown");
+                // a Wi-Fi join or question keeps the pill: then a toast, so the note is never lost
+                if (right.getVisibility() != View.VISIBLE || !right.carNote(CAR_ELSEWHERE))
+                    Toast.makeText(DashActivity.this, CAR_ELSEWHERE, Toast.LENGTH_LONG).show();
+            }
+            handler.postDelayed(this, CarElsewhere.STEP_MS);
+        }
+    };
+
+    private void showNowPlaying() {
+        setNowPlaying(carplayConnected ? latestNowPlaying : null);
+    }
+
+    private void forgetNowPlaying() {
+        latestNowPlaying = null;
+        showNowPlaying();
+    }
+
+    /** The route CarPlay last sent, or null: its next turn shows over the centre while CarPlay is hidden. */
+    private Route latestRoute;
+
+    /** The route for the battery line, both cards' Navigation page and the next-turn card (null: none). */
+    private void setRoute(Route route) {
+        handler.removeCallbacks(arrivalEnd);
+        latestRoute = route;
+        right.setRoute(route != null && route.arrived ? null : route);   // the battery line goes back at once
+        right.card.setRoute(route);
+        left.card.setRoute(route);
+        refreshTurn();
+    }
+
+    /** When "Arrived" goes (uptime ms), for a theme recreation in between. */
+    private long arrivalEndsAt;
+
+    /** "Arrived" has been up its ARRIVED_HOLD_MS: the cards go back to what they showed before the route. */
+    private final Runnable arrivalEnd = new Runnable() {
+        @Override public void run() {
+            if (latestRoute != null && latestRoute.arrived) setRoute(null);
+        }
+    };
+
+    /**
+     * CarPlay's link or picture went: its route is stale, but "Arrived" keeps its 10 s (CarPlay
+     * doesn't send an arrival again after the link comes back).
+     */
+    private void dropRoute() {
+        if (latestRoute == null || !latestRoute.arrived) setRoute(null);
+    }
+
+    /**
+     * A route message from CarPlay. An arrival keeps the route's cards up as "Arrived" for
+     * ARRIVED_HOLD_MS (owner, 12 Dec), and the "no route" that follows doesn't cut it short.
+     */
+    private void carPlayRoute(Route route, boolean arrived) {
+        Route next = Route.next(latestRoute, route, arrived, System.currentTimeMillis());
+        if (next == latestRoute) return;
+        setRoute(next);
+        if (next != null && next.arrived) {
+            arrivalEndsAt = SystemClock.uptimeMillis() + Route.ARRIVED_HOLD_MS;
+            handler.postDelayed(arrivalEnd, Route.ARRIVED_HOLD_MS);
+        }
+    }
+
+    /** Whether this dash paused the music (a tap on Now playing), so a tap may play it again. */
+    private final MediaTap.PausedHere pausedHere = new MediaTap.PausedHere();
+
+    /**
+     * Taps on either swipe card (MediaTap; owner, 13 Dec). Now playing: CarPlay's pause or play
+     * media key through CarPlayLink's existing key call (ICarPlayEmbed sendKey, as the steering
+     * wheel's media buttons use while CarPlay is on screen; no new call to xcertplay), also from
+     * the left card while CarPlay is behind the dial. Play only after this dash's own pause with
+     * the car's Bluetooth audio there: a pause from elsewhere may be the car switching to its own
+     * music, which never hears CarPlay's again. Navigation: CarPlay in the centre, as a tapped
+     * phone notification brings it up.
+     */
+    private final SwipeCard.Player cardCarPlay = new SwipeCard.Player() {
+        @Override public boolean canPlay() {
+            return carplayLink.state() == CarPlayLink.STATE_STREAMING;
+        }
+
+        @Override public boolean resumable(boolean playing, boolean drawing) {
+            long now = SystemClock.uptimeMillis();
+            // drawing: the car's Bluetooth audio as last looked at (no audio query per frame);
+            // a tap looks again
+            if (drawing) return pausedHere.resumable(playing, carAudioSeen, now);
+            return pausedHere.resumable(playing, true, now) && StartupVolume.carBluetoothAudio(DashActivity.this);
+        }
+
+        @Override public void play() {
+            if (mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)) pausedHere.played();
+        }
+
+        @Override public void pause() {
+            if (!mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)) return;
+            pausedHere.paused(SystemClock.uptimeMillis());
+            carAudioSeen = StartupVolume.carBluetoothAudio(DashActivity.this);
+            handler.removeCallbacks(redrawCards);
+            handler.postDelayed(redrawCards, MediaTap.PausedHere.LIMIT_MS + 100);   // the play button goes
+        }
+
+        @Override public boolean canOpen() {
+            return resumed && carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING;
+        }
+
+        @Override public void open() {
+            if (canOpen()) showCarPlay(CARPLAY_CENTRE);
+        }
+    };
+
+    /** The car's Bluetooth audio at the last look (the pause tap, CarElsewhere's poll), for drawing. */
+    private boolean carAudioSeen;
+
+    private final Runnable redrawCards = new Runnable() {
+        @Override public void run() {
+            right.card.carPlayChanged();
+            left.card.carPlayChanged();
+        }
+    };
+
+    /** One press and release of a media key to CarPlay; true when CarPlay took it. */
+    private boolean mediaKey(int code) {
+        long t = SystemClock.uptimeMillis();
+        if (!carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))) return false;
+        carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0));
+        return true;
+    }
+
+    /**
+     * The next-turn card (owner, 3 Dec): only while CarPlay isn't on screen (it shows the turn
+     * itself) and the camera isn't up, and with Display → Next turn on. Also checked after every
+     * car update, which is how the switch turned on or off in Settings is noticed.
+     */
+    private void refreshTurn() {
+        if (banner == null) return;
+        boolean dashView = carplayMode == CARPLAY_OFF && !camera.isRunning();
+        banner.setDashView(dashView);      // phone notifications too: only over the dash's own view
+        app.holdPhoneAlerts(camera.isRunning());   // one that comes in under the camera shows after it
+        boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true)
+                && !left.card.showsNavigation() && !right.card.showsNavigation();   // the card shows it already
+        banner.setTurn(show ? latestRoute.turn : null);
+    }
+
+    /** A swipe card's page may have changed: the next-turn card shows only while neither has Navigation. */
+    private final Runnable turnCheck = new Runnable() {
+        @Override public void run() { refreshTurn(); }
+    };
 
     /** End CarPlay tapped while the link was down: disconnect when it comes up before this (uptime ms). */
     private long endWhenLinkedUntil;
@@ -216,10 +441,14 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private final CarPlayLink.Listener carplayListener = new CarPlayLink.Listener() {
         @Override public void onLinkChanged(boolean connected) {
             if (!connected) {
-                setNowPlaying(null);
-                centre.setCarPlayStage(null);
+                carplayConnected = false;
+                handler.removeCallbacks(carElsewhereLook);
+                carElsewhere.reset();   // a later session starts its own wait
+                forgetNowPlaying();
+                dropRoute();
+                right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
-            else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
+            else XcertplayLocation.restore(getApplicationContext());     // after a reboot or an xcertplay update, before CarPlay starts
             if (connected) {
                 declaredSizes = null;
                 noteCarPlaySizes();     // before the surface goes over, so the session starts knowing both
@@ -244,12 +473,33 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             carplay.setVideoLayout(video);
         }
         @Override public void onNowPlaying(NowPlaying now) {
-            setNowPlaying(now);
+            latestNowPlaying = now;
+            showNowPlaying();
+        }
+        @Override public void onRoute(Route route, boolean arrived) {
+            carPlayRoute(route, arrived);
+        }
+        @Override public void onPicture() {
+            carplay.pictureShown();
         }
         @Override public void onCarPlayState(int state, String stage) {
             carplay.showState(state, stage);
-            // the same stage on the centre while CarPlay connects behind it (auto-connect)
-            centre.setCarPlayStage(state == CarPlayLink.STATE_CONNECTING ? (stage == null ? "" : stage) : null);
+            // the dock's CarPlay button pulses while CarPlay connects (also behind the dash, for
+            // auto-connect) and turns green once the iPhone is connected (owner, 1 Dec). Settings
+            // open (PAUSED) has ended the session until they close, so the button is plain then.
+            boolean ready = state == CarPlayLink.STATE_STREAMING
+                    || (state == CarPlayLink.STATE_CONNECTING && CarPlayStage.ready(stage));
+            if (ready != carplayConnected) {
+                carplayConnected = ready;
+                showNowPlaying();
+                handler.removeCallbacks(carElsewhereLook);
+                carElsewhere.reset();   // each session starts its own wait
+                if (ready && resumed) carElsewhereLook.run();   // stops itself once CarPlay is no longer connected
+            }
+            right.card.carPlayChanged();    // the paused page's play button needs a streaming session
+            left.card.carPlayChanged();
+            right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
+                    : state == CarPlayLink.STATE_CONNECTING ? RightPanelView.CARPLAY_CONNECTING : RightPanelView.CARPLAY_NONE);
             watchCarPlayLost(state);
             carplayAuto.onCarPlayState(state);
             WifiScans.forCarPlay(app.prefs(), CarPlayLink.running(state));
@@ -286,14 +536,16 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         @Override public void run() {
             if (carplayMode == CARPLAY_OFF) return;
             android.util.Log.i("binnacle", "CarPlay hasn't drawn for " + CARPLAY_LOST_MS / 1000 + " s; back to the dash");
+            forgetNowPlaying();
+            dropRoute();            // before the dash comes back, so no stale turn shows on it
             showCarPlay(CARPLAY_OFF);
-            setNowPlaying(null);
         }
     };
 
     private void watchCarPlayLost(int state) {
         if (state == CarPlayLink.STATE_STREAMING) {
             carplayDrew = true;
+            UnitSetup.carPlayStreamed(this);
             handler.removeCallbacks(carplayLost);
         } else if (carplayDrew && carplayMode != CARPLAY_OFF && state != CarPlayLink.STATE_PAUSED) {
             // once per loss: later states (connecting, failed) don't restart the wait
@@ -318,8 +570,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centre.setCovered(mode != CARPLAY_OFF);   // the scene under CarPlay stops drawing (audit D9)
         left.setCentreCovered(mode == CARPLAY_CENTRE || camera.isRunning());   // its Autopilot cue
         right.card.setCarPlayCentre(mode == CARPLAY_CENTRE && !camera.isRunning());   // Now playing moves right
+        right.setCarPlayShown(mode != CARPLAY_OFF);
         carplay.setRounded(!full);
         centreFrame.requestLayout();
+        refreshTurn();
         if (mode != CARPLAY_OFF) {
             carplayAuto.userTookOver();   // CarPlay is on screen now: a background attempt is not ours to end
             carplay.requestAttach();   // the new size, or a surface that already existed
@@ -336,7 +590,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * With CarPlay in the centre, the wheel is either CarPlay's (scroll, OK and media keys go to
      * the phone) or the dock's (scroll and OK pick a dash button). Left tilt (BACK) moves it
      * between them; full screen has no dock, so there BACK drops back to the centre window. OK on
-     * the dock's CarPlay button (as a tap) makes the centre window full screen.
+     * the dock's CarPlay button (as a tap) hides CarPlay, which keeps running.
      */
     private boolean wheelOnDock;
 
@@ -457,6 +711,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         firstStartQuestions();
         resumed = true;
         app.setDashResumed(true);
+        handler.removeCallbacks(carElsewhereLook);
+        // the car on the dash's Bluetooth now: noted even before a CarPlay session sees it
+        if (!app.prefs().getBoolean(CAR_BT_SEEN, false) && StartupVolume.carBluetoothAudio(this))
+            app.prefs().edit().putBoolean(CAR_BT_SEEN, true).apply();
+        if (carplayConnected) carElsewhereLook.run();   // the looks stop while the dash is behind another app
         boolean drive = driveCamera && !app.isDemo();
         driveCamera = false;
         carplayLink.retry();    // a bind refused at boot (power manager not ready yet) connects now
@@ -494,6 +753,27 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         out.putBoolean(KEY_THEME_CAMERA, cameraWasRunning);
         out.putBoolean(KEY_THEME_CAMERA_AUTO, cameraAuto);
         out.putInt(KEY_CARPLAY_MODE, carplayMode);
+        if (latestRoute != null && latestRoute.arrived) {
+            out.putString(KEY_ARRIVED_TO, latestRoute.destination);
+            out.putLong(KEY_ARRIVED_AT, latestRoute.arriveMs);
+            out.putLong(KEY_ARRIVED_UNTIL, arrivalEndsAt);
+        }
+    }
+
+    private static final String KEY_ARRIVED_TO = "arrived_to", KEY_ARRIVED_AT = "arrived_at",
+            KEY_ARRIVED_UNTIL = "arrived_until";
+
+    /**
+     * "Arrived" up when the theme changed: the new dash shows it for the rest of its time (CarPlay
+     * doesn't send an arrival again).
+     */
+    private void restoreArrival(Bundle state) {
+        if (state == null || !state.containsKey(KEY_ARRIVED_UNTIL)) return;
+        long left = state.getLong(KEY_ARRIVED_UNTIL) - SystemClock.uptimeMillis();
+        if (left <= 0 || left > Route.ARRIVED_HOLD_MS) return;
+        setRoute(Route.arrival(state.getString(KEY_ARRIVED_TO), state.getLong(KEY_ARRIVED_AT)));
+        arrivalEndsAt = state.getLong(KEY_ARRIVED_UNTIL);
+        handler.postDelayed(arrivalEnd, left);
     }
 
     /** The in-dash camera closes itself above this speed (the owner, 29 Oct), or with the Camera button. */
@@ -526,6 +806,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override protected void onPause() {
         resumed = false;
+        handler.removeCallbacks(carElsewhereLook);   // the wait carries on at resume: a camera or a dialog doesn't restart it
         app.setDashResumed(false);             // paused: feed updates must not reopen the camera; onResume reconciles
         cameraWasRunning = camera.isRunning();   // onSaveInstanceState runs after this (API 28+)
         camera.stop();               // never hold the camera while another app (or stock frontcam) is in front
@@ -577,13 +858,12 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * With xcertplay the dash stays on home Wi-Fi, so there is nothing to offer unless ZLink's
      * hotspot is somehow up (the owner, 1 Nov: no ZLink steps from this icon).
      */
-    /** Holding the CarPlay button hides CarPlay; it keeps running (music, calls) behind the dash. */
+    /** Holding the CarPlay button: CarPlay full screen (held again there: back to the window). */
     @Override public void onDockHold(int index) {
-        if (index != RightPanelView.DOCK_PHONE) { onDock(index); return; }   // others: as a tap
-        if (carplayMode != CARPLAY_OFF) {
-            showCarPlay(CARPLAY_OFF);
-            Toast.makeText(this, "CarPlay hidden, still running", Toast.LENGTH_SHORT).show();
-        } else onDock(index);
+        if (index != RightPanelView.DOCK_PHONE || !carplayLink.connected()) { onDock(index); return; }   // as a tap
+        wheelOnDock = false;
+        setFocus(-1);
+        showCarPlay(carplayMode == CARPLAY_FULL ? CARPLAY_CENTRE : CARPLAY_FULL);
     }
 
     /** The Wi-Fi icon's messages show beside it on the dash (owner, 8 Nov: a tap gave no sign it did anything). */
@@ -606,14 +886,14 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (netMode == RightPanelView.NET_WIFI) { right.netNote("On home Wi-Fi", false); return; }
             boolean running = carplayLink.connected() && CarPlayLink.running(carplayLink.state());
             if (running && WifiScans.pausedForCarPlay(app.prefs())) {
-                // scanning is paused for CarPlay: offer to end it, then rejoin (owner, 5 Nov: there
-                // was no way to end CarPlay from the dash)
-                BinnacleDialog.show(this, "CarPlay is on", "End CarPlay and rejoin home Wi-Fi?",
-                        new String[]{"Cancel", "End CarPlay"}, true, new BinnacleDialog.Choice() {
+                // scanning is paused for CarPlay: join home Wi-Fi alongside it, after a warning
+                // (owner, 4 Dec: he almost never wants CarPlay ended here, and the two work together;
+                // End CarPlay stays in Settings -> Display)
+                BinnacleDialog.show(this, "Connect to home Wi-Fi?", "CarPlay audio may be affected while the dash is on another Wi-Fi network.",
+                        new String[]{"Cancel", "Connect"}, true, new BinnacleDialog.Choice() {
                             @Override public void chosen(int index) {
                                 if (index != 1) return;
-                                endCarPlay.run();                          // xcertplay stops and stays stopped
-                                WifiScans.rejoin(DashActivity.this, app.prefs(), false, netNote);
+                                WifiScans.rejoin(DashActivity.this, app.prefs(), true, true, netNote);
                             }
                         });
                 return;
@@ -673,6 +953,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override public void onCarChanged(int code) {
         if (code == DashApp.THEME_CHANGED) { recreate(); return; }   // every view rebuilds its paints in the new colours
+        refreshTurn();
         switch (code) {
             case 10:
                 followFrontCam();                  // speed: close the camera once past CAMERA_OFF_KMH
@@ -682,6 +963,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 break;
             case 11:
                 followFrontCam();                  // gear: close the camera in Park
+                banner.invalidate();               // the message text shows only in Park
                 left.invalidate();
                 centre.invalidate();
                 right.invalidate();
@@ -704,6 +986,9 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             case DashApp.HEADING_CHANGED:      // GPS compass, top right of the centre window
                 centre.invalidate();
                 break;
+            case DashApp.PHONE_ALERT_CHANGED:  // phone notification banner over the centre
+                banner.invalidate();
+                break;
             case DashApp.LOGGER_CHANGED:       // logger badge (centre) and eye (beside the Wi-Fi icon)
                 centre.invalidate();
                 right.invalidate();
@@ -721,9 +1006,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         setFocus(-1);
         switch (index) {
             case RightPanelView.DOCK_PHONE:
-                // CarPlay in the centre window, then full screen; xcertplay's own screen (or ZLink)
-                // when the dash can't draw it
-                if (carplayLink.connected()) showCarPlay(carplayMode == CARPLAY_CENTRE ? CARPLAY_FULL : CARPLAY_CENTRE);
+                // a tap shows CarPlay in the centre window and hides it again (it keeps running:
+                // music, calls); from full screen, back to the window. Holding it goes full screen
+                // (the owner, 30 Nov: hiding was the hidden one). xcertplay's own screen (or ZLink)
+                // when the dash can't draw it.
+                if (carplayLink.connected()) showCarPlay(carplayMode == CARPLAY_OFF || carplayMode == CARPLAY_FULL ? CARPLAY_CENTRE : CARPLAY_OFF);
                 else Launch.phone(this);
                 break;
             case RightPanelView.DOCK_CAMERA:
