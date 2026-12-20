@@ -37,7 +37,7 @@ import java.security.NoSuchAlgorithmException;
  * own "install update?" screen: nothing installs without that tap. Nothing here touches the car.
  */
 final class Updater {
-    static final String RELEASE_BASE = "https://github.com/lotech/binnacle/releases/latest/download/";
+    static final String RELEASE_BASE = "https://github.com/guillaume-rbe/binnacle/releases/latest/download/";
     static final String INFO = "binnacle-update.txt";
     static final String APK = "Binnacle.apk";
     static final String CARPLAY_APK = "BinnacleCarPlay.apk";

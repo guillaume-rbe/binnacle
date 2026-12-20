@@ -467,7 +467,7 @@ public final class SetupActivity extends Activity {
         LinearLayout s = stepLayout("All set",
                 "Everything here can be changed in Apps → Settings, and Advanced → Run setup shows these steps again.\n\n"
                         + "A few changes stay manual (they need the system partition). See UNIT-CHANGES.md in the repo "
-                        + "(github.com/lotech/binnacle) for details.");
+                        + "(github.com/guillaume-rbe/binnacle) for details.");
         s.addView(buttons(new String[]{"Done"}, new Runnable[]{
                 new Runnable() { @Override public void run() { finishSetup(); } }}));
         return s;

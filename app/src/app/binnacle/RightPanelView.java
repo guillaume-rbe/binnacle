@@ -538,14 +538,10 @@ public class RightPanelView extends View {
         for (int i = 0; i < DOCK_COUNT; i++) {
             dockRect(i, r);
             boolean lit = i == DOCK_CAMERA && cameraOn;
-            // CarPlay: the button lit green only while CarPlay is on screen; its glyph says the link
-            float tint = lit || (i == DOCK_PHONE && carplayShown) ? 0.25f : 0;
+            // fork guillaume-rbe: the CarPlay button is drawn like the others, never lit or outlined
+            // in green and its glyph always in its own colour (CarPlay is on all the time here)
+            float tint = lit ? 0.25f : 0;
             int glyph = DOCK_COLOURS[i];
-            if (i == DOCK_PHONE && carplayStatus == CARPLAY_NONE) glyph = Style.DIM;
-            else if (i == DOCK_PHONE && carplayStatus == CARPLAY_CONNECTING) {
-                glyph = blend(Style.DIM, DOCK_COLOURS[i], pulse());
-                postInvalidateDelayed(PULSE_FRAME_MS);      // only while drawn: a hidden panel stops it
-            }
             dockBg.setColor(i == pressed ? Style.LINE : tint > 0 ? withAlpha(DOCK_COLOURS[i], tint) : Style.PANEL2);
             c.drawRoundRect(r, 12, 12, dockBg);
             if (tint > 0 && i != focus) {

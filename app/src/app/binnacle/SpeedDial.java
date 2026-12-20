@@ -201,7 +201,8 @@ final class SpeedDial {
         // digits and unit
         String text = speed < 0 ? "--" : String.valueOf(speed);
         Style.size(digits, digitSize);
-        digits.setColor(speed < 0 ? Style.DIM : Style.FG);
+        // fork guillaume-rbe: red while over the posted limit (both in the display unit)
+        digits.setColor(speed < 0 ? Style.DIM : limit > 0 && speed > limit ? Style.BAD : Style.FG);
         digits.setAlpha(a);
         Style.fit(digits, text, (radius - Math.min(ringDrop, 80)) * 1.5f);   // the width it had before the ring moved down
         c.drawText(text, cx, digitsY + digitBase, digits);

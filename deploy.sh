@@ -31,7 +31,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-REPO=lotech/binnacle
+REPO=guillaume-rbe/binnacle
 OUT=build/release
 GH_DIR="$OUT/github"
 STAMP="$OUT/BUILD_COMMIT"

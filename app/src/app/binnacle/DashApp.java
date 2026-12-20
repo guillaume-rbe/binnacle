@@ -178,7 +178,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
 
     private void updatePhoneAlerts() {
         // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
-        boolean on = prefs.getBoolean(PhoneAlerts.KEY, PhoneAlerts.DEFAULT) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
+        // fork guillaume-rbe: never on, whatever was saved (no phone notifications on this screen)
+        boolean on = false;
         // asleep while the car sleeps when Keep Bluetooth on is on: the radio then stays up all night, and the
         // iPhone's LE link would wake the dash for each notification (before, the sleep turned it off)
         android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);

@@ -216,7 +216,7 @@ String:Binnacle.apk
 String:BinnacleCarPlay.apk
 String:base.apk
 String:binnacle-update.txt
-String:https://github.com/lotech/binnacle/releases/latest/download/
+String:https://github.com/guillaume-rbe/binnacle/releases/latest/download/
 EOF
 )
 [ "$got" = "$expected" ] || { diff <(printf '%s\n' "$expected") <(printf '%s\n' "$got") >&2; bad "Updater addresses changed: review, then update this guard"; }

@@ -1,9 +1,32 @@
 # Ma voiture : valeurs propres à ce fork (guillaume-rbe)
 
 Ce fichier n'existe que dans le fork `guillaume-rbe/binnacle`. Il garde les valeurs relevées sur
-**ma** voiture et **mon** écran, pour pouvoir tout restaurer, à côté des commits du dépôt d'origine
-(`lotech/binnacle`), qui sont repris tels quels. Il est seul dans son fichier pour ne jamais gêner
-les mises à jour depuis `lotech/binnacle`.
+**ma** voiture et **mon** écran, pour pouvoir tout restaurer.
+
+## Ce fork (depuis le 20 déc. 2026)
+
+Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lotech. Différences
+(chercher `fork guillaume-rbe` dans le code) :
+
+- **CarPlay se connecte tout seul, toujours, au plus vite** (`CarPlayAuto`) : activé par défaut en
+  *Show*, lancé 0,5 s après le démarrage ou le réveil de l'écran, **sans attendre le frein** (la
+  voiture est garée loin de l'appartement, au 3e étage : aucun risque de prendre l'iPhone depuis la
+  maison) **ni le Bluetooth audio de la voiture** (l'appli CarPlay retient déjà la musique tant
+  qu'il n'est pas là). Si l'iPhone n'est pas là, nouvel essai 3 s après, puis 6, 12, 15 s ; une
+  session qui tombe est relancée dès que le dash l'entend. Seuls *End CarPlay* et la mise en veille
+  de la voiture arrêtent les essais, jusqu'au réveil suivant.
+- **Aucune notification du téléphone** sur l'écran (`PhoneAlerts` jamais démarré, réglage retiré).
+- **Bouton CarPlay du dock** dessiné comme les autres : plus de fond ni de contour vert, pictogramme
+  toujours en couleur.
+- **Vitesse en rouge** au-dessus de la limite affichée (`SpeedDial`).
+- **Mises à jour** (Binnacle et CarPlay) depuis `github.com/guillaume-rbe/binnacle/releases/latest`
+  (`Updater`, gardes `check_readonly.sh`/`check_bytecode.sh`, `deploy.sh`). Les images de voiture
+  viennent toujours de la release `cars-v4` de lotech (`CarPacks`).
+- **Clé de signature propre au fork** : `~/.android/binnacle-release.jks` (alias `binnacle`, mot de
+  passe dans `~/.android/binnacle-release.pass`) sur WINDOWS-SERVEUR, sauvegarde dans
+  `a007-backup/cle-signature-binnacle/`. Ne jamais la publier. Les applis signées par lotech ont dû
+  être désinstallées une fois (Binnacle `com.xbs.launcher` et CarPlay `com.shilapi.xcertplay`).
+- Versions : `1.0.1-g1` (versionCode 29) pour le premier build du fork.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build
@@ -50,11 +73,14 @@ Relevé avec le journal de Ruban LED le 23 nov. 2026 (trajet de 16 h 17 à 16 h 
   animations ×3, animation à l'arrêt 1 fois sur 4, bleu Autosteer, blanc qui respire en marche
   arrière, musique au branchement CarPlay.
 
-## Mettre ce fork à jour
+## Reprendre une correction de lotech
+
+`origin` = lotech/binnacle, `fork` = guillaume-rbe/binnacle. On ne fusionne plus tout : on prend
+au cas par cas.
 
 ```bash
-git fetch origin            # origin = lotech/binnacle
-git checkout main
-git merge origin/main       # garde ce fichier, reprend tous les commits d'origine
-git push fork main          # fork = guillaume-rbe/binnacle
+git fetch origin
+git log --oneline main..origin/main        # ce qu'il a fait depuis
+git cherry-pick <commit>                   # ce qui nous intéresse
+git push fork main
 ```

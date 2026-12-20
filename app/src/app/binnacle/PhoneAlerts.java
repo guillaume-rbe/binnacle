@@ -44,7 +44,7 @@ import java.util.UUID;
 final class PhoneAlerts {
     static final String KEY = "phone_alerts";
     /** On by default (owner, 3 Dec: a feature for everyone, not one to go looking for). */
-    static final boolean DEFAULT = true;
+    static final boolean DEFAULT = false;   // fork guillaume-rbe: off, and DashApp never starts it
     private static final String TAG = "PhoneAlerts";
 
     static final UUID ANCS = UUID.fromString("7905F431-B5CE-4E99-A40F-4B1E122D00D0");

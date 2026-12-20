@@ -271,7 +271,7 @@ grep -nE 'setRequestMethod|setDoOutput|getOutputStream' src/app/binnacle/CarPack
 #     package names (target()); Android then insists on the installed copy's signing key and asks
 #     the user. Nothing else may use the installer.
 U=src/app/binnacle/Updater.java
-grep -qxF '    static final String RELEASE_BASE = "https://github.com/lotech/binnacle/releases/latest/download/";' "$U" || bad "Updater download source changed"
+grep -qxF '    static final String RELEASE_BASE = "https://github.com/guillaume-rbe/binnacle/releases/latest/download/";' "$U" || bad "Updater download source changed"
 grep -qxF '    static final String INFO = "binnacle-update.txt";' "$U" && grep -qxF '    static final String APK = "Binnacle.apk";' "$U" \
     && grep -qxF '    static final String CARPLAY_APK = "BinnacleCarPlay.apk";' "$U" || bad "Updater file names changed"
 [ "$(grep -c 'new URL(' "$U")" = 1 ] && grep -qxF '        HttpURLConnection http = (HttpURLConnection) new URL(RELEASE_BASE + file).openConnection();' "$U" || bad "Updater may only fetch RELEASE_BASE + file"

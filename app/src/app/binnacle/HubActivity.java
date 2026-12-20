@@ -285,7 +285,7 @@ public class HubActivity extends Activity {
                             StartupVolume.KEY, StartupVolume.DEFAULT,
                             new String[]{"100", "75", "50", "off"}, new String[]{"100%", "75%", "50%", "As is"}),
                     UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("CarPlay layout", carplayLayoutText())), stack(
-                    choiceCard("CarPlay auto-connect", "Connect your iPhone when you get in",
+                    choiceCard("CarPlay auto-connect", "Connect your iPhone as soon as the screen is on, and again whenever it drops",
                             CarPlayAuto.KEY, CarPlayAuto.DEFAULT,
                             new String[]{CarPlayAuto.OFF, CarPlayAuto.BACKGROUND, CarPlayAuto.SHOW},
                             new String[]{"Off", "Background", "Show"}),
@@ -293,10 +293,7 @@ public class HubActivity extends Activity {
                     // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
                     btAutoConnectCard(UnitSetup.installed(this, UnitSetup.XCERTPLAY)),
                     switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
-                    // the iPhone's notifications over Bluetooth LE (PhoneAlerts, owner OK 3 Dec): the
-                    // iPhone knows the dash from Binnacle's CarPlay pairing, so only offered with it
-                    UnitSetup.installed(this, UnitSetup.XCERTPLAY)
-                            ? switchCard("Phone notifications", "Messages and missed calls from the iPhone", PhoneAlerts.KEY, PhoneAlerts.DEFAULT) : null,
+                    // fork guillaume-rbe: no Phone notifications switch, the feature is off for good
                     // Apple Maps' next turn over the centre while CarPlay is hidden (owner, 3 Dec)
                     UnitSetup.installed(this, UnitSetup.XCERTPLAY)
                             ? switchCard("Next turn", "Apple Maps directions while CarPlay is hidden", Route.NEXT_TURN_KEY, true) : null,
@@ -699,7 +696,7 @@ public class HubActivity extends Activity {
         } else {
             box.add(infoCard("Drive logger (optional)", "A developer tool that records car data, never location. "
                     + "To add it: adb install BinnacleLogger.apk "
-                    + "from github.com/lotech/binnacle/releases"));
+                    + "from github.com/guillaume-rbe/binnacle/releases"));
         }
         return stack(box.toArray(new View[0]));
     }
@@ -1814,8 +1811,8 @@ public class HubActivity extends Activity {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         String feed = app.feedProblem() == null ? "receiving" : app.feedProblem();
         String logger = !app.loggerInstalled() ? "not installed" : app.loggerRecording() ? "installed, recording" : "installed";
-        String app1 = "Made by Lotech\n"
-                + "github.com/lotech/binnacle\n"
+        String app1 = "Made by Lotech, fork by guillaume-rbe\n"
+                + "github.com/guillaume-rbe/binnacle\n"
                 + "A read-only dash: it only listens to the car and never sends anything to it.\n\n"
                 + "3D models (CC BY 4.0, modified)\n"
                 + "Model 3: \"Tesla 2018 Model 3\" by Ameer Studio\n"
