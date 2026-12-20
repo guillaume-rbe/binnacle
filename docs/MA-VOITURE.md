@@ -21,12 +21,14 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
 - **Vitesse en rouge** au-dessus de la limite affichée (`SpeedDial`).
 - **Mises à jour** (Binnacle et CarPlay) depuis `github.com/guillaume-rbe/binnacle/releases/latest`
   (`Updater`, gardes `check_readonly.sh`/`check_bytecode.sh`, `deploy.sh`). Les images de voiture
-  viennent toujours de la release `cars-v4` de lotech (`CarPacks`).
+  viennent de la release `cars-v4` de ce fork (copie de celle de lotech, 20 déc.) : plus rien ne
+  dépend du dépôt de lotech.
 - **Clé de signature propre au fork** : `~/.android/binnacle-release.jks` (alias `binnacle`, mot de
   passe dans `~/.android/binnacle-release.pass`) sur WINDOWS-SERVEUR, sauvegarde dans
   `a007-backup/cle-signature-binnacle/`. Ne jamais la publier. Les applis signées par lotech ont dû
   être désinstallées une fois (Binnacle `com.xbs.launcher` et CarPlay `com.shilapi.xcertplay`).
-- Versions : `1.0.1-g1` (versionCode 29) pour le premier build du fork.
+- Versions : `1.0.1-g1` (versionCode 29) pour le premier build du fork ; `1.0.1-g2` (30) : images
+  de voiture depuis ce fork.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build
