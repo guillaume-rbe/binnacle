@@ -317,7 +317,7 @@ public class HubActivity extends Activity {
                             new String[]{"lhd", "rhd"}, new String[]{"Left", "Right"}),
                     choiceCard("Units", null, "units", "auto",
                             new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Metric", "Imperial"}),
-                    choiceCard("Tyre pressure", null, "tyre_unit", "psi",
+                    choiceCard("Tyre pressure", null, "tyre_unit", "bar",
                             new String[]{"psi", "bar"}, new String[]{"psi", "bar"}),
                     pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road")))); break;
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of

@@ -32,7 +32,19 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
     seulement, batterie, vitesse en blanc avec le panneau de limitation et les clignotants **verts**, ligne du
     ruban LED, Autopilot / En charge / Pneu bas (< 2,2 bar). Au-dessus de la limite, le verre **rougit doucement** (`SpeedGlow` : dès 1 km/h, à fond à 5).
   - *Droite* (`RightPanelView`, `SwipeCard`) : heure, température, musique (pochette, position, précédent /
-    pause / suivant) ou trajet, conso en **kWh/100 km**, boutons CarPlay / Caméra / Applis.
+    pause / suivant) ou un autre widget, boutons CarPlay / Caméra / Applis.
+  - *Widgets de droite* (1.1.3, `SwipeCard`, choix dans `CardChoice`) : **Garé** → Voiture (portes et coffres
+    ouverts, pression des pneus en bar, kilométrage) ; **en charge** → Recharge ; **en manœuvre** → Radars (marche
+    arrière, ou obstacle très proche sous 10 km/h) ; **en roulant** → Musique, sinon Trajet. Glisser du doigt en montre
+    un autre jusqu'au prochain changement (garé / en route / en charge) ; appui long = l'épingler, ou le libérer.
+    - Trajet (`TripLog`) : durée hors P, distance, moyenne, départ, batterie utilisée. Nouveau trajet après 30 min en P
+      ou une charge. *Autonomie réelle* = % restant × km faits par % sur les 10 derniers % roulés, gardé d'un trajet à
+      l'autre ; « -- » tant que 3 % n'ont pas été mesurés (une quinzaine de km, une seule fois).
+    - Recharge (`ChargeLog`) : la voiture n'envoie ni puissance ni temps restant, donc rythme et heure (80 %, puis 100 %)
+      sont estimés d'après le temps entre deux %.
+    - Ruban LED (`StripControls`, avec Ruban LED **1.2**) : couleur, luminosité, allumé/éteint, animation à l'arrêt.
+    - Retirés : Conso (la puissance de ma voiture est inutilisable, elle affichait « -- ») et Navigation (Plans
+      seulement ; j'utilise Waze).
   - *Autopilot demande de tenir le volant* : une lueur bleue respire sur les **deux côtés** de l'écran, derrière
     les textes (`SideGlow`, 1.1.2), avec ou sans les panneaux ; plus de bande rouge en haut.
   - *Barre d'icônes CarPlay* : l'iPhone la dessine dans la zone libre qu'on lui donne, contre le panneau de
@@ -45,8 +57,9 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   - **À vérifier en voiture** : zone libre respectée, côté et largeur de la barre d'icônes, fluidité.
 - **Ligne du ruban LED** (`StripLine`), à la place de la puissance/récupération : les 15 segments du **tableau
   de bord**, en direct, animations comprises, jamais les portières. Reçus de Ruban LED **1.1** (diffusion
-  `app.rubanled.STRIP`, permission `app.rubanled.permission.SHARE_STRIP` propre à Ruban LED) ; Binnacle ne
-  fait que recevoir. Éteinte si le ruban l'est, ou après 6 s sans nouvelle.
+  `app.rubanled.STRIP`, permission `app.rubanled.permission.SHARE_STRIP` propre à Ruban LED). Depuis la 1.1.3,
+  la page Ruban LED lui envoie en retour quatre ordres au plus (`app.binnacle.STRIP_ORDER`, à `app.rubanled` seulement,
+  permission `app.binnacle.permission.CONTROL_STRIP`) : jamais rien vers la voiture. Éteinte si le ruban l'est, ou après 6 s sans nouvelle.
 - **Mise à jour en roulant** (23 déc.) : une mise à jour demandée s'installe dans n'importe quel rapport. Les
   panneaux disparaissent quelques secondes, le temps du redémarrage.
 - **Mises à jour** (Binnacle et CarPlay) depuis `github.com/guillaume-rbe/binnacle/releases/latest`
@@ -61,7 +74,8 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   de voiture depuis ce fork ; `1.1.0` (31) : nouvel affichage, avec CarPlay 1.4.33 et Ruban LED 1.1 ;
   `1.1.1` (32) : barre d'icônes CarPlay à sa vraie taille, gris lisibles au soleil ; `1.1.2`
   (33) : rapports et batterie au-dessus de la vitesse, alerte Autopilot en lueur sur les deux côtés, kilométrage
-  masqué pendant les radars.
+  masqué pendant les radars ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
+  pneus en bar par défaut.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build

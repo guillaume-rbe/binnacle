@@ -64,13 +64,13 @@ public class RightPanelView extends View {
         super(c);
         this.app = app;
         this.car = app.car;
-        card = new SwipeCard(this, app, false, PIN_KEY);
+        card = new SwipeCard(this, app, PIN_KEY);
     }
 
-    /** The middle card (tyres, efficiency, sensors, Now playing), shared out with the left column's. */
+    /** The widget in the middle: trip, music, sensors, car, charge or LED strip. */
     final SwipeCard card;
-    /** Saved pin of the middle card (the left card has its own). */
-    private static final String PIN_KEY = "card_pinned_v3";
+    /** Its pinned page (v4: the pages of 1.1.3; an older pin meant another page). */
+    private static final String PIN_KEY = "card_pinned_v4";
 
     void setDockListener(DockListener l) { dockListener = l; }
 
@@ -124,13 +124,37 @@ public class RightPanelView extends View {
     private final java.util.Date now = new java.util.Date();
     private final java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("HH:mm", Locale.FRANCE);
 
-    /** One line over the dock: the consumption, or the distance while the card shows the consumption. */
+    /**
+     * One line over the dock, to go with the widget above it: the battery this trip has used, or the
+     * odometer for the parked car, the pace of a charge, the LED strip's night. (The consumption until
+     * 1.1.2: the owner's car gives no usable power, so it showed nothing.)
+     */
     private void drawDrive(Canvas c) {
-        boolean distance = card.shows(SwipeCard.PAGE_EFFICIENCY);
-        String value = distance ? SwipeCard.tripDistance(app) : SwipeCard.consumption(app);
-        String unit = " " + (distance ? Units.distLabel(app) : SwipeCard.consumptionUnit(app));
+        String label = "Batterie utilisée", value, unit = " %";
+        switch (card.shown()) {
+            case SwipeCard.PAGE_CAR:
+                label = "Kilométrage";
+                value = car.odometer < 0 ? "--" : NumberFormat.getIntegerInstance(Locale.FRANCE).format(Units.odometer(app, car.odometer));
+                unit = " " + Units.distLabel(app);
+                break;
+            case SwipeCard.PAGE_CHARGE:
+                float pace = app.charge().perHour(System.currentTimeMillis());
+                label = "Rythme";
+                value = Float.isNaN(pace) ? "--" : "≈ " + Math.round(pace);
+                unit = " % par h";
+                break;
+            case SwipeCard.PAGE_STRIP:
+                StripControls s = app.stripControls();
+                label = s.nightText();
+                value = s.nightMode() ? String.valueOf(s.nightPct()) : "non";
+                if (!s.nightMode()) unit = "";
+                break;
+            default:
+                int used = app.trip().used();
+                value = used < 0 ? "--" : String.valueOf(used);
+        }
         Style.size(soft, 22);
-        c.drawText(distance ? "Distance" : "Conso", A, 536, soft);
+        c.drawText(label, A, 536, soft);
         Style.size(mid, 32);
         float u = soft.measureText(unit);
         c.drawText(unit, B - u, 536, soft);

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.binnacle"
-    android:versionCode="33" android:versionName="1.1.2">
+    android:versionCode="34" android:versionName="1.1.3">
     <!-- minSdk 21 / targetSdk 29: set in build.gradle.kts and by build.sh (AGP 9 refuses <uses-sdk> here). -->
 
     <!-- READ-ONLY: lets us RECEIVE the stock CAN feed (protectionLevel normal). Nothing is ever sent. -->
@@ -10,6 +10,10 @@
          is granted whichever app is installed first. -->
     <permission android:name="app.binnacle.permission.CONTROL_LOGGER" android:protectionLevel="signature" />
     <uses-permission android:name="app.binnacle.permission.CONTROL_LOGGER" />
+    <!-- The LED strip's page (StripControls): only this app can give Ruban LED, the owner's own strip app,
+         its few orders (colour, brightness, on or off); Ruban LED asks for this of the sender. -->
+    <permission android:name="app.binnacle.permission.CONTROL_STRIP" android:protectionLevel="signature" />
+    <uses-permission android:name="app.binnacle.permission.CONTROL_STRIP" />
     <!-- Only so the forward-camera trigger may open the camera while CarPlay is in front (Android 10
          blocks background activity starts otherwise). Grant: adb shell appops set <APP_ID> SYSTEM_ALERT_WINDOW allow -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

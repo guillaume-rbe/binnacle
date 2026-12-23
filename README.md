@@ -6,7 +6,7 @@
 
 <p align="center">A <strong>read-only</strong> replacement dash for the Carview / ZIQI "A007" 10.25" Tesla Model 3/Y Android cluster (also sold as Hansshow, Tesery, VJOYCAR and Satonic).</p>
 
-## Le tableau de bord de ce fork (1.1.2)
+## Le tableau de bord de ce fork (1.1.3)
 
 Rendu par le vrai code de l'appli, avec des données inventées ; la carte CarPlay est un dessin.
 
@@ -21,6 +21,10 @@ Rendu par le vrai code de l'appli, avec des données inventées ; la carte CarPl
 | ![Autopilot](docs/images/fork-1.1.0/10-autopilot.png) | ![Radars](docs/images/fork-1.1.0/11-radars.png) |
 | **De jour, avec CarPlay** | **De jour, au-dessus de la limite** |
 | ![Jour](docs/images/fork-1.1.0/7-jour-carplay.png) | ![Jour, sans CarPlay](docs/images/fork-1.1.0/9-jour-sans-carplay.png) |
+
+Les widgets du panneau de droite, choisis tout seuls selon la situation (ou en glissant du doigt) :
+
+![Widgets](docs/images/fork-1.1.0/12-widgets.png)
 
 Détails et réglages : [docs/MA-VOITURE.md](docs/MA-VOITURE.md).
 
@@ -46,7 +50,7 @@ Items marked *(root)* need root once, from `su` or `adb root`; see [Root](#root)
 - **One speed on screen:** in Drive a large dial in the centre shows speed, power and regen, with the car under it; parked, or with CarPlay or the camera in the centre, a compact copy moves to the left panel.
 - **Laid out for your side:** graphics match your side of the road, with touch targets closer to your free hand.
 - **Real battery %:** with the car's own range where it sends one (otherwise an estimate).
-- **Efficiency:** Wh/km over the last 5 km, a 15-minute power and regen graph, and this drive's totals (no Wh/km while the car sends no usable power reading, see the Tesla update note).
+- **Trip, car and charge widgets** (this fork, in place of the efficiency page): time, distance, average speed, battery used and the real range at the rate of the last 10 %; what is open and the tyres in Park; the % gained, pace and time to 80 % while charging. Worked out from the speed and the battery %, so they need no power reading.
 - **GPS compass.**
 - **Parking sensors you can read:** coloured arcs around the car, a STOP sign when you're close, and a sensor card that stays up while the camera is on.
 - **Forward camera in the dash,** with a smooth picture.

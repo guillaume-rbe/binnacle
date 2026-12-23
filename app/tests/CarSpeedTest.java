@@ -18,6 +18,13 @@ public class CarSpeedTest {
         check("wake-up blip before any speed stays unknown", CarState.speedFrom(255, -1, CarState.GEAR_UNKNOWN), -1);
         check("moving: last real speed until the next reading", CarState.speedFrom(255, 62, CarState.GEAR_D), 62);
         check("next real reading after 255", CarState.speedFrom(1, 0, CarState.GEAR_D), 1);
+        CarState car = new CarState();
+        String[] want = {null, "", "porte conducteur", "2 portes, coffre", "coffre avant", "porte"};
+        int[] bits = {-1, 0, 0x80, 0x80 | 0x10 | 0x08, 0x04, 0x01};
+        for (int i = 0; i < bits.length; i++) {
+            car.doors = bits[i];
+            check("open: " + want[i], java.util.Objects.equals(car.openText(), want[i]) ? 1 : 0, 1);
+        }
         if (fails > 0) { System.out.println(fails + " failed"); System.exit(1); }
     }
 }

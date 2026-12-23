@@ -81,11 +81,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centre = new CentreView(this, app);
         right = new RightPanelView(this, app);
         right.setDockListener(this);
-        SwipeCard.link(left.card, right.card);          // a page shows in one column at a time
-        left.card.setPlayer(cardCarPlay);
         right.card.setPlayer(cardCarPlay);
-        left.card.setOnPage(turnCheck);
-        right.card.setOnPage(turnCheck);
         camera = new CameraPane(this, new CameraPane.Listener() {
             @Override public void onCameraProblem(String problem, boolean otherApp) {
                 Toast.makeText(DashActivity.this, problem, Toast.LENGTH_LONG).show();
@@ -93,8 +89,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             }
             @Override public void onCameraState(boolean on) {
                 if (right != null) right.setCameraOn(on);
-                // the camera over CarPlay: the right card goes back to its own page (sensors)
-                if (right != null) right.card.setCarPlayCentre(!on && carplayMode == CARPLAY_CENTRE);
                 if (centre != null) centre.setCameraUp(on);
                 panels();
                 refreshTurn();      // no next-turn card over the camera
@@ -254,12 +248,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
     };
 
-    /** What CarPlay is playing, for the Now playing page of both swipe cards (null: nothing). */
+    /** What CarPlay is playing, for the right panel's music page (null: nothing). */
     private void setNowPlaying(NowPlaying now) {
         pausedHere.heard(now == null ? null : now.playing, SystemClock.uptimeMillis());
         right.card.setNowPlaying(now);
-        left.card.setNowPlaying(now);
-        refreshTurn();      // music coming or going can move Navigation between the cards
     }
 
     /**
@@ -318,13 +310,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     /** The route CarPlay last sent, or null: its next turn shows over the centre while CarPlay is hidden. */
     private Route latestRoute;
 
-    /** The route for the battery line, both cards' Navigation page and the next-turn card (null: none). */
+    /** The route for the battery line and the next-turn card (null: none). */
     private void setRoute(Route route) {
         handler.removeCallbacks(arrivalEnd);
         latestRoute = route;
         left.setRoute(route != null && route.arrived ? null : route);   // the battery line goes back at once
-        right.card.setRoute(route);
-        left.card.setRoute(route);
         refreshTurn();
     }
 
@@ -400,14 +390,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         @Override public void next() { mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT); }
 
         @Override public void previous() { mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS); }
-
-        @Override public boolean canOpen() {
-            return resumed && carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING;
-        }
-
-        @Override public void open() {
-            if (canOpen()) showCarPlay(CARPLAY_CENTRE);
-        }
     };
 
     /** The car's Bluetooth audio at the last look (the pause tap, CarElsewhere's poll), for drawing. */
@@ -416,7 +398,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private final Runnable redrawCards = new Runnable() {
         @Override public void run() {
             right.card.carPlayChanged();
-            left.card.carPlayChanged();
         }
     };
 
@@ -438,15 +419,9 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         boolean dashView = carplayMode == CARPLAY_OFF && !camera.isRunning();
         banner.setDashView(dashView);      // phone notifications too: only over the dash's own view
         app.holdPhoneAlerts(camera.isRunning());   // one that comes in under the camera shows after it
-        boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true)
-                && !left.card.showsNavigation() && !right.card.showsNavigation();   // the card shows it already
+        boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true);
         banner.setTurn(show ? latestRoute.turn : null);
     }
-
-    /** A swipe card's page may have changed: the next-turn card shows only while neither has Navigation. */
-    private final Runnable turnCheck = new Runnable() {
-        @Override public void run() { refreshTurn(); }
-    };
 
     /** End CarPlay tapped while the link was down: disconnect when it comes up before this (uptime ms). */
     private long endWhenLinkedUntil;
@@ -511,7 +486,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 if (ready && resumed) carElsewhereLook.run();   // stops itself once CarPlay is no longer connected
             }
             right.card.carPlayChanged();    // the paused page's play button needs a streaming session
-            left.card.carPlayChanged();
             right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
                     : state == CarPlayLink.STATE_CONNECTING ? RightPanelView.CARPLAY_CONNECTING : RightPanelView.CARPLAY_NONE);
             watchCarPlayLost(state);
@@ -610,7 +584,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right.setVisibility(full ? View.GONE : View.VISIBLE);
         carplay.setVisibility(mode == CARPLAY_OFF ? View.GONE : View.VISIBLE);
         centre.setCovered(mode != CARPLAY_OFF);   // the scene under CarPlay stops drawing (audit D9)
-        right.card.setCarPlayCentre(mode == CARPLAY_CENTRE && !camera.isRunning());   // Now playing moves right
         if (mode != CARPLAY_CENTRE) setMapOnly(false);
         panels();
         centreFrame.requestLayout();
@@ -999,6 +972,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             left.invalidate();
             return;
         }
+        if (code == DashApp.STRIP_CONTROLS_CHANGED) { right.invalidate(); return; }
         refreshTurn();
         switch (code) {
             case 10:
@@ -1018,7 +992,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 left.invalidate();
                 right.invalidate();
                 break;
-            case 15:                            // doors: the centre car animates them and shows the badge
+            case 15:                            // doors: the centre car animates them, the right panel names them
+                right.invalidate();
             case 16:
                 followFrontCam();
                 centre.invalidate();

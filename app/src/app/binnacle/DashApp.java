@@ -159,6 +159,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
+        stripControls.setOwn(prefs.getInt(STRIP_OWN, -1));
         watchStrip();
         new Thread(new Runnable() {
             @Override public void run() { CarPacks.removeLegacy(DashApp.this); }
@@ -174,18 +175,40 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private final StripLine strip = new StripLine();
     StripLine strip() { return strip; }
 
-    /** Receives only: Ruban LED sends the dashboard strip's colours as it writes them to the strip. */
+    /** onCarChanged code: Ruban LED's settings changed (the strip's page in the right panel). */
+    public static final int STRIP_CONTROLS_CHANGED = -8;
+    private static final String STRIP_OWN = "strip_own_colour";
+    private final StripControls stripControls = new StripControls();
+    StripControls stripControls() { return stripControls; }
+
+    /**
+     * An order from the strip's page {what, a, b} (StripControls), to Ruban LED and nobody else: only
+     * the holder of its own permission gets it. The owner's strip, over Bluetooth from that app;
+     * nothing of it reaches the car (owner OK 23 Dec; pinned in both guards).
+     */
+    void sendStrip(int[] order) {
+        sendBroadcast(new android.content.Intent("app.binnacle.STRIP_ORDER").setPackage("app.rubanled").putExtra("order", order), STRIP_PERMISSION);
+    }
+
+    /** Ruban LED sends the dashboard strip's colours as it writes them to the strip, and its settings with them. */
     private void watchStrip() {
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent i) {
-                int[] colours;
+                int[] colours, controls;
                 try {
                     colours = i.getIntArrayExtra("dashboard");
+                    controls = i.getIntArrayExtra("controls");      // Ruban LED 1.2 and later
                 } catch (RuntimeException e) {
                     return;                             // unreadable: as if it hadn't come
                 }
-                if (strip.hear(colours, android.os.SystemClock.elapsedRealtime()))
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (strip.hear(colours, now))
                     for (Listener l : listeners) l.onCarChanged(STRIP_CHANGED);
+                int own = stripControls.own();
+                if (stripControls.hear(controls, now)) {
+                    if (stripControls.own() != own) prefs.edit().putInt(STRIP_OWN, stripControls.own()).apply();
+                    for (Listener l : listeners) l.onCarChanged(STRIP_CONTROLS_CHANGED);
+                }
             }
         }, new android.content.IntentFilter("app.rubanled.STRIP"), STRIP_PERMISSION, null);
     }
@@ -414,7 +437,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         lastMessageMs = android.os.SystemClock.elapsedRealtime();   // give a new feed STALE_MS to speak
         // Never let values from the previous feed (e.g. simulated ones) pass as live readings.
         car.reset();
-        efficiency.reset();                    // demo kilometres never count towards the real drive
+        startLogs();
         // demo values never train the power check; live starts from what the last live drive found
         car.demoPower = demo;
         car.powerDecoder.setEstimating(!demo && powerEstimatedSaved);
@@ -610,9 +633,69 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         callScreenOffAt = 0;
         return sleptInCall;
     }
-    private final EfficiencyTracker efficiency = new EfficiencyTracker();
-    /** Energy use since the dash started (fed on every code 10, whichever app is in front). */
-    public EfficiencyTracker efficiency() { return efficiency; }
+
+    // ---- the trip and the charge (fork, 23 Dec): fed here, whichever app is in front ----
+
+    private static final String TRIP = "trip_log", CHARGE = "charge_log";
+    private static final long TRIP_SAVE_MS = 60_000;
+    private TripLog trip;
+    private ChargeLog charge;
+    private boolean logsDemo, tripMoving;
+    private long tripSavedAt;
+    TripLog trip() { return trip; }
+    ChargeLog charge() { return charge; }
+
+    /** The saved ones for the live feed, empty ones for the demo: its kilometres never count for real. */
+    private void startLogs() {
+        if (trip != null && logsDemo == demo) return;
+        logsDemo = demo;
+        trip = new TripLog();
+        charge = new ChargeLog();
+        if (demo) return;
+        trip.load(prefs.getString(TRIP, null));
+        charge.load(prefs.getString(CHARGE, null));
+    }
+
+    private void feedLogs() {
+        long at = SystemClock.elapsedRealtime(), wall = System.currentTimeMillis();
+        int soc = soc();
+        // lights restored from before a restart don't say whether the car is charging now
+        boolean told = car.raw.containsKey(9), charging = told && car.charging;
+        trip.feed(at, wall, car.speedKmh(), car.gear, soc, charging);
+        boolean news = told && charge.feed(wall, charging, soc, car.odometer);
+        if (demo) return;
+        if (news) prefs.edit().putString(CHARGE, charge.save()).apply();
+        // once a minute on the road, and on reaching Park: the dash stops when the car sleeps
+        boolean moving = car.gear != CarState.GEAR_P && trip.any();
+        if (moving != tripMoving || moving && at - tripSavedAt >= TRIP_SAVE_MS) {
+            tripMoving = moving;
+            tripSavedAt = at;
+            if (trip.any()) prefs.edit().putString(TRIP, trip.save(wall)).apply();
+        }
+    }
+
+    private static final String SOC_FIELD_MOVES = "soc_field_moves";
+    /** Watches the car's own % field; once it has changed, it is trusted from then on (saved). */
+    private final BatteryDecoder.LevelWatch levelWatch = new BatteryDecoder.LevelWatch();
+    private boolean levelChecked;
+
+    boolean batteryLevelMoves() {
+        if (!levelChecked) {
+            levelWatch.moved = prefs.getBoolean(SOC_FIELD_MOVES, false);
+            levelChecked = true;
+        }
+        if (levelWatch.moved || demo) return levelWatch.moved;
+        // the field seen to change, or jhmail a range that fits it for 10 s (issue #91, 17 Nov)
+        long now = SystemClock.elapsedRealtime();
+        if (levelWatch.seeRange(car.jhmail, car.soc, Units.carMiles(car), now) || levelWatch.see(car.soc, now)) {
+            prefs.edit().putBoolean(SOC_FIELD_MOVES, true).apply();
+        }
+        return levelWatch.moved;
+    }
+
+    /** The battery %, -1 while the car hasn't said (BatteryDecoder). */
+    int soc() { return BatteryDecoder.pick(BatteryDecoder.percent(car.jhmail), car.soc, batteryLevelMoves()); }
+
     public String feedProblem() { return problem; }
     public SharedPreferences prefs() { return prefs; }
 
@@ -622,14 +705,11 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     @Override public void onData(int code, Bundle data) {
         try {
             car.apply(code, data);
-            if (code == 10) {
-                efficiency.feed(android.os.SystemClock.elapsedRealtime(),
-                        car.regen ? -car.power : car.power, car.speedKmh(), car.powerEstimated());
-                if (car.powerEstimated() != powerEstimatedSaved && !demo) {
-                    // remembered so a restart doesn't flash the bad reading before it is spotted again
-                    powerEstimatedSaved = car.powerEstimated();
-                    prefs.edit().putBoolean(POWER_ESTIMATED, powerEstimatedSaved).apply();
-                }
+            if (code == 9 || code == 10 || code == 11) feedLogs();
+            if (code == 10 && car.powerEstimated() != powerEstimatedSaved && !demo) {
+                // remembered so a restart doesn't flash the bad reading before it is spotted again
+                powerEstimatedSaved = car.powerEstimated();
+                prefs.edit().putBoolean(POWER_ESTIMATED, powerEstimatedSaved).apply();
             }
             if (code == 16) onFrontCam(car.frontCamRequest);
             // real speed readings keep coming with the screen on: the brake woke the car (255, sent while
@@ -721,7 +801,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         modelY = "y".equals(prefs.getString("car_model", "3"));
         rawOverlay = prefs.getBoolean("raw_overlay", false);
         units = prefs.getString("units", "auto");
-        tyreBar = "bar".equals(prefs.getString("tyre_unit", "psi"));
+        tyreBar = "bar".equals(prefs.getString("tyre_unit", "bar"));
         int r;
         try {
             r = Integer.parseInt(prefs.getString("full_range_km", "410").trim());
@@ -840,7 +920,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
 
     /** Values the dash saves for itself while running: not settings, so no re-read and redraw (audit D9). */
     private static final java.util.Set<String> RUNTIME_KEYS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "last_soc", "last_soc_time", POWER_ESTIMATED, "theme_last_light"));
+            "last_soc", "last_soc_time", POWER_ESTIMATED, "theme_last_light", TRIP, CHARGE, STRIP_OWN));
 
     @Override public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
         if (RUNTIME_KEYS.contains(key)) return;

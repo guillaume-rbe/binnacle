@@ -25,7 +25,7 @@ DYNAMIC='java\.lang\.reflect|\.get(Declared)?(Method|Field|Constructor)s?\(|forN
 grep -rnE "$DYNAMIC" src; rc=$?
 [ $rc = 1 ] || bad "reflection, dynamic code or unchecked file/socket API (above), or grep failed"
 
-# 1d. Sending to other apps only from the fixed places (logger query, camera close, logger start).
+# 1d. Sending to other apps only from the fixed places (logger query, camera close, LED strip order, logger start).
 for f in $(grep -rlE 'sendBroadcast|sendOrderedBroadcast|sendStickyBroadcast' src); do
   case "$f" in src/app/binnacle/DashApp.java|src/app/binnacle/Launch.java) ;; *) bad "broadcast sent outside DashApp/Launch: $f";; esac
 done
@@ -34,13 +34,17 @@ for f in $(grep -rlE 'startService|startForegroundService|bindService' src); do
 done
 grep -rnE 'sendOrderedBroadcast|sendStickyBroadcast' src && bad "ordered/sticky broadcasts are not allowed (above)"
 # Each send is pinned to its exact code, not just its file (audit #8a): a call-state broadcast to
-# ZLink's receivers, added to Launch or DashApp, would be an MCU write. The two broadcasts and the one
-# service start are the lines below; Launch.closeCamera and DashActivity.startLogger are pinned whole.
-[ "$(grep -rcE 'sendBroadcast\s*\(' src | awk -F: '{ n += $2 } END { print n }')" = 2 ] \
+# ZLink's receivers, added to Launch or DashApp, would be an MCU write. The three broadcasts and the one
+# service start are the lines below (the third, owner OK 23 Dec: an order for the owner's LED strip, to his
+# Ruban LED app only, which drives the strip over Bluetooth and never writes to the car); Launch.closeCamera and DashActivity.startLogger are pinned whole.
+body() { awk -v head="$2" 'index($0, head) == 1 { on = 1; next } on && /^    \}$/ { exit } on' "$1"; }
+[ "$(grep -rcE 'sendBroadcast\s*\(' src | awk -F: '{ n += $2 } END { print n }')" = 3 ] \
     && grep -qxF '        else sendBroadcast(new android.content.Intent("app.binnacle.logger.QUERY").setPackage(LOGGER_PKG), LOGGER_PERMISSION);' src/app/binnacle/DashApp.java \
     && grep -qxF '            c.sendBroadcast(i);' src/app/binnacle/Launch.java \
-    || bad "broadcasts changed: only the logger query (DashApp) and the camera close (Launch)"
-body() { awk -v head="$2" 'index($0, head) == 1 { on = 1; next } on && /^    \}$/ { exit } on' "$1"; }
+    && [ "$(body src/app/binnacle/DashApp.java '    void sendStrip(int[] order) {')" = '        sendBroadcast(new android.content.Intent("app.binnacle.STRIP_ORDER").setPackage("app.rubanled").putExtra("order", order), STRIP_PERMISSION);' ] \
+    && [ "$(grep -c 'STRIP_PERMISSION =' src/app/binnacle/DashApp.java)" = 1 ] \
+    && grep -qxF '    private static final String STRIP_PERMISSION = "app.rubanled.permission.SHARE_STRIP";' src/app/binnacle/DashApp.java \
+    || bad "broadcasts changed: only the logger query and the LED strip order (DashApp) and the camera close (Launch)"
 CLOSE_CAMERA=$(cat <<'BODY'
         Intent i = new Intent("com.xbs.action.reqcam").setPackage("com.xbs.frontcam");
         i.putExtra("reqVal", false);

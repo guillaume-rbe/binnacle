@@ -16,8 +16,6 @@ public class MediaTapTest {
                 MediaTap.onMedia(false, true, true, false) == MediaTap.NONE);
         check("no media controls: nothing", MediaTap.onMedia(true, false, true, false) == MediaTap.NONE);
         check("session not streaming: nothing", MediaTap.onMedia(true, true, false, false) == MediaTap.NONE);
-        check("navigation: CarPlay", MediaTap.onNavigation(true) == MediaTap.OPEN);
-        check("navigation, CarPlay on screen or not connected: nothing", MediaTap.onNavigation(false) == MediaTap.NONE);
 
         long g = MediaTap.PausedHere.GRACE_MS, lim = MediaTap.PausedHere.LIMIT_MS;
         MediaTap.PausedHere p = new MediaTap.PausedHere();

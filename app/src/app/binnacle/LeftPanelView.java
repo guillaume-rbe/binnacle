@@ -41,8 +41,6 @@ public class LeftPanelView extends View {
     private final SpeedGlow glow = new SpeedGlow();
     private long glowMs, stripMs;
     private final BatteryPanel battery;
-    /** Never on screen since 23 Dec (one card, on the right); kept so the two stay linked as before. */
-    final SwipeCard card;
 
     private final Paint digits = Style.text(Style.DISPLAY, 184, Style.FG, Paint.Align.LEFT);
     private final Paint soft = Style.text(Style.BODY, 27, GlassPanel.soft(), Paint.Align.LEFT);
@@ -61,8 +59,6 @@ public class LeftPanelView extends View {
         this.app = app;
         this.car = app.car;
         battery = new BatteryPanel(this, app);
-        card = new SwipeCard(this, app, true, "left_card_pinned");
-        card.setShown(false);
         digits.setLetterSpacing(-0.02f);
         int a = Style.ACCENT & 0x00ffffff;
         gearLight.setShader(new RadialGradient(0, 0, 34, a | 0x52000000, a, Shader.TileMode.CLAMP));
@@ -157,7 +153,7 @@ public class LeftPanelView extends View {
     private static final int LOW = 0, HIGH = 1, WARNING = 2, BELT = 3, HOLD = 4, FRONT_FOG = 5, REAR_FOG = 6;
     private final int[] lit = new int[7];
     /** Under this a tyre is really low (the car's own warning comes about here); the Model 3 runs at 2.9. */
-    private static final double LOW_TYRE_BAR = 2.2;
+    static final double LOW_TYRE_BAR = 2.2;
 
     /**
      * Only the telltales that are on: Autopilot, charging or a low tyre in words on the second row,

@@ -8,11 +8,10 @@ package app.binnacle;
  * may be the car itself, which pauses CarPlay when the driver picks one of its own sources, and
  * playing then would send music the car isn't listening to, with no way to pause it short of
  * opening CarPlay (owner, 13 Dec drive). Any other tap on it does nothing (not CarPlay: that's
- * more taps to its music, owner 13 Dec). Navigation: a tap brings up CarPlay in the centre, where
- * Apple Maps usually is, like a tapped phone notification (owner, 13 Dec).
+ * more taps to its music, owner 13 Dec).
  */
 final class MediaTap {
-    static final int NONE = 0, PAUSE = 1, PLAY = 2, OPEN = 3;
+    static final int NONE = 0, PAUSE = 1, PLAY = 2;
 
     private MediaTap() {}
 
@@ -29,11 +28,6 @@ final class MediaTap {
             if (resumable) return PLAY;
         }
         return NONE;    // never CarPlay from here: more taps to reach its music (owner, 13 Dec)
-    }
-
-    /** A tap on the Navigation page. */
-    static int onNavigation(boolean canOpen) {
-        return canOpen ? OPEN : NONE;
     }
 
     /**

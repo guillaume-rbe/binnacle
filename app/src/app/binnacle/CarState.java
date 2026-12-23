@@ -274,6 +274,19 @@ public final class CarState {
         return s.append(" open").toString();
     }
 
+    /** What is open, for the parked car's page: "porte conducteur, coffre", "" when all is shut, null while unknown. */
+    String openText() {
+        if (doors < 0) return null;
+        String[] door = {"porte conducteur", "porte passager", "porte arrière droite", "porte arrière gauche"};
+        String text = "";
+        int n = 0;
+        for (int i = 0; i < 4; i++) if ((doors & 0x80 >> i) != 0) { n++; text = door[i]; }
+        if (n > 1) text = n + " portes";
+        if ((doors & 0x08) != 0) text += (text.isEmpty() ? "" : ", ") + "coffre";
+        if ((doors & 0x04) != 0) text += (text.isEmpty() ? "" : ", ") + "coffre avant";
+        return text.isEmpty() && doors != 0 ? "porte" : text;       // a bit not in the stock table
+    }
+
     // ---- tolerant Bundle readers ----
 
     static int num(Bundle b, String k, int def) {
