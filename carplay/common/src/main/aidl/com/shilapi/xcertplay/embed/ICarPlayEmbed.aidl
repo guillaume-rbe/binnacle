@@ -14,7 +14,7 @@ import android.view.Surface;
  *
  * API version 4 (3 added the route message, what 5; 4 added setDarkMode). Clients may call it with plain Binder transactions, so the order below is fixed:
  * transaction codes are FIRST_CALL_TRANSACTION (1) + the method's position (getApiVersion = 1 ...
- * setDarkMode = 11). New methods go at the end only.
+ * setDarkMode = 11, API 7: setSafeArea = 12, attachMap = 13). New methods go at the end only.
  */
 interface ICarPlayEmbed {
     /** 1 */
@@ -80,4 +80,18 @@ interface ICarPlayEmbed {
      * at every connection, instead of following Android's night mode, until xcertplay restarts.
      */
     oneway void setDarkMode(boolean dark);
+
+    /**
+     * 12 (API 7). The client draws panels over the sides of a [width] x [height] surface: the map
+     * runs under them, CarPlay keeps its own buttons inside left, top, right, bottom (pixels of that
+     * surface; all 0 = no panels). [map]: also ask the iPhone for the map-only instrument cluster
+     * screen (attachMap). Kept; a change while a session runs reconnects once.
+     */
+    void setSafeArea(int width, int height, int left, int top, int right, int bottom, boolean map);
+
+    /**
+     * 13 (API 7). Shows the map-only screen in [surface]; null takes it away and returns once the
+     * decoder has let go of it. what 6 follows once its picture is drawn. No touch.
+     */
+    void attachMap(in Surface surface, int width, int height);
 }

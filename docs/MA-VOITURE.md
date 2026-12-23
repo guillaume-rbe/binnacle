@@ -26,7 +26,25 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
 - **Aucune notification du téléphone** sur l'écran (`PhoneAlerts` jamais démarré, réglage retiré).
 - **Bouton CarPlay du dock** dessiné comme les autres : plus de fond ni de contour vert, pictogramme
   toujours en couleur.
-- **Vitesse en rouge** au-dessus de la limite affichée (`SpeedDial`).
+- **Nouvel affichage** (1.1.0, 23 déc.) : CarPlay (ou la voiture) remplit l'écran, deux panneaux de verre
+  par-dessus (`GlassPanel`), toujours au même endroit.
+  - *Gauche* (`LeftPanelView`, `BatteryPanel`) : vitesse en blanc, panneau de limitation, clignotants **verts**,
+    ligne du ruban LED, R P N D, voyants allumés seulement, Autopilot / En charge / Pneu bas (< 2,2 bar),
+    batterie. Au-dessus de la limite, le verre **rougit doucement** (`SpeedGlow` : dès 1 km/h, à fond à 5).
+  - *Droite* (`RightPanelView`, `SwipeCard`) : heure, température, musique (pochette, position, précédent /
+    pause / suivant) ou trajet, conso en **kWh/100 km**, boutons CarPlay / Caméra / Applis.
+  - *Barre d'icônes CarPlay* : l'iPhone la dessine dans la zone libre qu'on lui donne, contre le panneau de
+    gauche, dont le verre l'entoure (`noteCarPlaySizes`, `ICarPlayEmbed.setSafeArea`, API 7).
+  - *Carte seule* (Display → Carte seule, **désactivée** par défaut) : le bouton CarPlay passe aussi par
+    l'écran « compteurs » de l'iPhone (`attachMap`), carte sans icônes ; un appui sur la carte ramène tout
+    CarPlay. Waze n'y met ni alertes ni prochain virage.
+  - **À vérifier en voiture** : zone libre respectée, côté et largeur de la barre d'icônes, fluidité.
+- **Ligne du ruban LED** (`StripLine`), à la place de la puissance/récupération : les 15 segments du **tableau
+  de bord**, en direct, animations comprises, jamais les portières. Reçus de Ruban LED **1.1** (diffusion
+  `app.rubanled.STRIP`, permission `app.rubanled.permission.SHARE_STRIP` propre à Ruban LED) ; Binnacle ne
+  fait que recevoir. Éteinte si le ruban l'est, ou après 6 s sans nouvelle.
+- **Mise à jour en roulant** (23 déc.) : une mise à jour demandée s'installe dans n'importe quel rapport. Les
+  panneaux disparaissent quelques secondes, le temps du redémarrage.
 - **Mises à jour** (Binnacle et CarPlay) depuis `github.com/guillaume-rbe/binnacle/releases/latest`
   (`Updater`, gardes `check_readonly.sh`/`check_bytecode.sh`, `deploy.sh`). Les images de voiture
   viennent de la release `cars-v4` de ce fork (copie de celle de lotech, 20 déc.) : plus rien ne
@@ -36,7 +54,7 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   `a007-backup/cle-signature-binnacle/`. Ne jamais la publier. Les applis signées par lotech ont dû
   être désinstallées une fois (Binnacle `com.xbs.launcher` et CarPlay `com.shilapi.xcertplay`).
 - Versions : `1.0.1-g1` (versionCode 29) pour le premier build du fork ; `1.0.1-g2` (30) : images
-  de voiture depuis ce fork.
+  de voiture depuis ce fork ; `1.1.0` (31) : nouvel affichage, avec CarPlay 1.4.33 et Ruban LED 1.1.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build

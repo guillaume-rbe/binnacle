@@ -2,87 +2,76 @@ package app.binnacle;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Left panel: status lights, PRND, indicators, and either the compact speed dial with the
- * speed-limit sign (Park, or the camera or CarPlay over the centre) or a swipe card (Drive and
- * Reverse, while the big dial is in the centre). Exactly one speed on screen (design 2a, 15 Nov):
- * the centre reports how much of its dial shows and this column hands over to it.
- * Drawn in 340x720 design pixels (mockup's .side.l).
+ * Left panel (fork guillaume-rbe, 23 Dec), always in the same place whatever is behind it: the speed
+ * with the limit sign and the indicators, the owner's LED strip as a line of light (StripLine), the
+ * gears, the telltales that are on, and the battery. Over the limit the glass turns softly red from
+ * the top (SpeedGlow); the digits stay white. While all of CarPlay is on screen the glass reaches
+ * round CarPlay's icon bar, which the iPhone draws at the left of the free area it was given
+ * (DashActivity.noteCarPlaySizes); touches there go through to CarPlay. The view starts at x = 24
+ * of the 1920x720 design; sizes are design px.
  */
 public class LeftPanelView extends View {
+    /** This view's width; the glass alone, and with CarPlay's bar; and the inner margins. */
+    static final float W = 506, GLASS = 400, A = 36, B = 364;
+    /** Digit height over text size (Roboto Condensed Bold), to centre digits on a height. */
+    private static final float CAP = 0.711f;
+    private static final float SIGN_X = B - 48;
 
+    private final DashApp app;
     private final CarState car;
-    private final Paint line = Style.fill(Style.LINE);
-    private final Paint gearP = Style.text(Style.DISPLAY, Style.T_GEAR, Style.DIM, Paint.Align.CENTER);
+    private final GlassPanel glass = new GlassPanel(0, GLASS);
+    private final SpeedGlow glow = new SpeedGlow();
+    private long glowMs, stripMs;
+    private final BatteryPanel battery;
+    /** Never on screen since 23 Dec (one card, on the right); kept so the two stay linked as before. */
+    final SwipeCard card;
+
+    private final Paint digits = Style.text(Style.DISPLAY, 184, Style.FG, Paint.Align.LEFT);
+    private final Paint soft = Style.text(Style.BODY, 27, GlassPanel.soft(), Paint.Align.LEFT);
+    private final Paint label = Style.text(Style.BODY_BOLD, 22, Style.ACCENT, Paint.Align.LEFT);
+    private final Paint gearP = Style.text(Style.DISPLAY, 38, Style.DIM, Paint.Align.CENTER);
     private final Paint limitNum = Style.text(Style.DISPLAY, Style.T_LIMIT, 0xff111111, Paint.Align.CENTER);
-    private final Paint white = Style.fill(0xffffffff);
-    private final Paint red = Style.stroke(Style.BAD, 8);
-    private final Paint iconFill = Style.fill(Style.DIM);
-    private final Paint iconStroke = Style.stroke(Style.DIM, 3);
+    private final Paint white = Style.fill(0xffffffff), red = Style.stroke(Style.BAD, 8);
+    private final Paint iconFill = Style.fill(Style.DIM), iconStroke = Style.stroke(Style.DIM, 3);
+    private final Paint hair = Style.fill(Style.light ? 0x1f000000 : 0x1fffffff);
+    private final Paint gearLight = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF r = new RectF();
 
     public LeftPanelView(Context c, DashApp app) {
         super(c);
+        this.app = app;
         this.car = app.car;
+        battery = new BatteryPanel(this, app);
         card = new SwipeCard(this, app, true, "left_card_pinned");
         card.setShown(false);
+        digits.setLetterSpacing(-0.02f);
+        int a = Style.ACCENT & 0x00ffffff;
+        gearLight.setShader(new RadialGradient(0, 0, 34, a | 0x52000000, a, Shader.TileMode.CLAMP));
     }
 
-    /** The left swipe card: up only while the big dial is in the centre. */
-    final SwipeCard card;
+    /** All of CarPlay is on screen: the glass takes its icon bar in. */
+    private boolean carPlayBar;
 
-    /** How much of the centre's big dial shows (CentreView.dialShown): 0 = this column's compact layout. */
-    private float dialShown, dialTarget;
-    private long dialStepMs;
-    /** A snap (CarPlay or the camera covering the centre) fades over at least this long (in-car, 15 Nov). */
-    private static final float DIAL_FADE_S = 0.25f;
-    /**
-     * The card's own fade: in only once the gears and indicators have slid up, over CARD_FADE_S
-     * (in-car, 16 Nov: back from CarPlay it arrived all at once); out with the layout.
-     */
-    private float cardFade;
-    private long cardStepMs;
-    private static final float CARD_FADE_S = 0.6f;
-
-    private void stepCard(float d) {
-        long now = SystemClock.uptimeMillis();
-        if (d < 1 || cardFade >= 1) {
-            cardFade = Math.min(cardFade, d);
-            cardStepMs = 0;
-            return;
-        }
-        float dt = cardStepMs == 0 ? 1f / 60 : Math.min(0.1f, (now - cardStepMs) / 1000f);
-        cardStepMs = now;
-        cardFade = Math.min(1f, cardFade + dt / CARD_FADE_S);
-        if (cardFade < 1) postInvalidateOnAnimation();
-    }
-
-    void onDialShown(float shown) {
-        dialTarget = shown;
-        card.setShown(shown > 0);   // a page clash is settled from the first faded-in frame
+    void setCarPlayBar(boolean on) {
+        if (on == carPlayBar) return;
+        carPlayBar = on;
+        glass.setRight(on ? W : GLASS, on ? GLASS : Float.MAX_VALUE);
         invalidate();
     }
 
-    /** Moves dialShown toward the centre's value, no faster than DIAL_FADE_S for the whole way. */
-    private void stepDial() {
-        long now = SystemClock.uptimeMillis();
-        if (dialShown == dialTarget) { dialStepMs = 0; return; }
-        float dt = dialStepMs == 0 ? 1f / 60 : Math.min(0.1f, (now - dialStepMs) / 1000f);
-        dialStepMs = now;
-        float step = dt / DIAL_FADE_S;
-        dialShown = dialShown < dialTarget ? Math.min(dialTarget, dialShown + step) : Math.max(dialTarget, dialShown - step);
-        if (dialShown != dialTarget) postInvalidateOnAnimation();
-    }
+    void setRoute(Route next) { battery.setRoute(next); }
 
     /**
      * Tapped in the top-left corner (the hidden screenshot button, when it is switched on). No
@@ -93,246 +82,177 @@ public class LeftPanelView extends View {
 
     private static final float SHOT_SIZE = 120;
     private boolean shotTouch;
-    /** The left card sits CARD_DY lower than in the right column's frame it is drawn in. */
-    private static final float CARD_DY = 90;
 
-    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+    @Override public boolean onTouchEvent(MotionEvent e) {
         float s = getHeight() / Style.DESIGN_H, x = e.getX() / s, y = e.getY() / s;
-        int action = e.getActionMasked();
-        if (!shotTouch && card.touch(action, x, y - CARD_DY)) return true;
-        if (onShotTap == null) return false;
-        boolean in = x <= SHOT_SIZE && y <= SHOT_SIZE;
-        switch (action) {
-            case android.view.MotionEvent.ACTION_DOWN:
-                shotTouch = in;
-                return shotTouch;
-            case android.view.MotionEvent.ACTION_UP:
-                if (shotTouch && x <= SHOT_SIZE + 20 && y <= SHOT_SIZE + 20) onShotTap.run();
-                shotTouch = false;
-                return true;
-            case android.view.MotionEvent.ACTION_CANCEL:
-                shotTouch = false;
-                return true;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            if (x > GLASS) return false;               // CarPlay's icon bar, or what is beside the glass
+            shotTouch = x <= SHOT_SIZE && y <= SHOT_SIZE;
+        } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+            if (shotTouch && onShotTap != null && x <= SHOT_SIZE + 20 && y <= SHOT_SIZE + 20) onShotTap.run();
+            shotTouch = false;
         }
-        return shotTouch;
+        return true;                                   // the glass takes it: the map under it doesn't answer
     }
-
-    private final SpeedDial dial = SpeedDial.compact();
 
     @Override protected void onDraw(Canvas c) {
         float s = getHeight() / Style.DESIGN_H;
         c.save();
         c.scale(s, s);
-        float w = getWidth() / s, cx = w / 2f;
-        c.drawRect(w - 1, 0, w, Style.DESIGN_H, line);
+        int speed = car.speed < 0 ? -1 : Units.speed(app, car.speed);
+        int limit = car.speedLimit > 0 ? Units.speedLimit(app, car.speedLimit) : 0;
 
-        cue = approachCue(centreCovered && car.autopilot ? 1 : 0);
-        if (cue > 0) drawAutopilotCue(c, cx, w);   // under the indicators and the sign
-
-        drawStatusRow(c, cx, 84);
-
-        // compact layout (dial, gears low, limit) hands over to the Drive layout (gears high, card)
-        // as the centre's dial comes in: the gears and indicators slide up, the rest cross-fades
-        stepDial();
-        float d = dialShown, compact = 1f - d;
-        DashApp app = DashApp.get(getContext());
-        if (compact > 0) dial.draw(c, app, car, cx, DIAL_Y, compact, car.autopilot ? 1 : 0);
-        float gears = lerp(GEARS_COMPACT, GEARS_DRIVE, d), turns = lerp(TURNS_COMPACT, TURNS_DRIVE, d);
-        drawGears(c, cx, gears);
-        drawTurn(c, cx - 52, turns, true, car.turnLeft);
-        drawTurn(c, cx + 52, turns, false, car.turnRight);
-        if (car.speedLimit > 0 && compact > 0) drawLimit(c, cx, LIMIT_Y, Units.speedLimit(app, car.speedLimit), compact);
-        stepCard(d);
-        float cf = cardFade;
-        if (cf > 0) {
-            int layer = cf < 1 ? c.saveLayerAlpha(0, 0, w, Style.DESIGN_H, Math.round(255 * cf)) : -1;
-            c.save();
-            c.translate(0, CARD_DY);
-            card.draw(c);
-            c.restore();
-            if (layer >= 0) c.restoreToCount(layer);
-        }
-        c.restore();
-    }
-
-    /**
-     * CarPlay (centre window) or the camera covers the centre screen, and with it the Autopilot lane
-     * (DashActivity). Full-screen CarPlay hides this panel as well.
-     */
-    private boolean centreCovered;
-
-    void setCentreCovered(boolean on) {
-        if (on == centreCovered) return;
-        centreCovered = on;
-        invalidate();
-    }
-
-    /**
-     * Autopilot cue while the centre is covered (in-car feedback, 6 Nov: on CarPlay or the camera
-     * there was no sign of Autopilot but the small wheel icon): a soft glow in the shape of the
-     * centre's Autopilot lane, from just below the gears down to the bottom of the screen, clear of
-     * the speed (the owner, 6 Nov). Blue, or the rainbow with Rainbow road on. No
-     * hard edges: it fades in from the top and out to nothing at the sides. It fades in and out like
-     * the centre's and then holds still (no pulse or flow), so it never pulls the eye while driving.
-     */
-    private static final float CUE_TOP = 512, CUE_TOP_W = 70;
-    /** Nested passes, each narrower toward the middle: they add up to a soft fade at the sides. */
-    private static final int CUE_FEATHER = 20;
-    private static final float CUE_EDGE = 0.48f;
-    private final Paint cueFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private Shader cueBlue, cueRainbow;
-    private float cue;
-    private long cueLastMs;
-
-    /** Fade the cue in and out over CentreView.AP_FADE_S, as the centre's Autopilot look does. */
-    private float approachCue(float goal) {
         long now = SystemClock.uptimeMillis();
-        float dt = cueLastMs == 0 ? 0 : Math.min(0.1f, (now - cueLastMs) / 1000f);
-        cueLastMs = cue == goal ? 0 : now;
-        float step = dt / CentreView.AP_FADE_S;
-        float out = cue < goal ? Math.min(goal, cue + step) : Math.max(goal, cue - step);
-        if (out != goal) postInvalidateOnAnimation();
-        return out;
-    }
+        glow.step(speed, limit, now - glowMs > 1000 ? 5000 : now - glowMs);   // after a gap: straight to where it should be
+        glowMs = now;
+        if (!glow.settled(speed, limit)) postInvalidateOnAnimation();
+        glass.draw(c, glow.red());
+        if (carPlayBar) c.drawRect(GLASS, 60, GLASS + 1.5f, 660, hair);
 
-    private void drawAutopilotCue(Canvas c, float cx, float w) {
-        float bottom = Style.DESIGN_H;
-        boolean rainbow = DashApp.get(getContext()).rainbowRoad();
-        if (rainbow && cueRainbow == null) {
-            int n = 11;
-            int[] cols = new int[n];
-            float[] pos = new float[n];
-            float[] hsv = {0, CentreView.RAINBOW_SAT, 1f};
-            for (int i = 0; i < n; i++) {
-                float t = i / (n - 1f);
-                hsv[0] = t * 330f;
-                int a = Math.round(255 * (0.05f + 0.6f * t));
-                cols[i] = (Color.HSVToColor(hsv) & 0x00ffffff) | (a << 24);
-                pos[i] = t;
-            }
-            cueRainbow = new LinearGradient(0, CUE_TOP, 0, bottom, cols, pos, Shader.TileMode.CLAMP);
-        }
-        if (!rainbow && cueBlue == null) {
-            int clear = CentreView.AP_BLUE & 0x00ffffff, a = Style.light ? 0x73 : 0x99;   // light needs less
-            cueBlue = new LinearGradient(0, CUE_TOP, 0, bottom, clear, clear | (a << 24), Shader.TileMode.CLAMP);
-        }
-        cueFill.setShader(rainbow ? cueRainbow : cueBlue);
-        cueFill.setAlpha(Math.round(255 * (1f - (float) Math.pow(1f - 0.9f * cue, 1.0 / CUE_FEATHER))));
-        for (int i = 0; i < CUE_FEATHER; i++) {
-            float k = 1f - 2f * CUE_EDGE * i / (CUE_FEATHER - 1);
-            float tw = CUE_TOP_W * k / 2f, bw = w * k / 2f;
-            path.reset();
-            path.moveTo(cx - tw, CUE_TOP);
-            path.lineTo(cx + tw, CUE_TOP);
-            path.lineTo(cx + bw, bottom);
-            path.lineTo(cx - bw, bottom);
-            path.close();
-            c.drawPath(path, cueFill);
-        }
-    }
+        String t = speed < 0 ? "--" : String.valueOf(speed);
+        digits.setTextSize(184);                       // as big as it goes: the text-size setting has nothing to add
+        digits.setColor(speed < 0 ? Style.DIM : Style.FG);
+        Style.fit(digits, t, SIGN_X - 48 - 16 - A);
+        c.drawText(t, A - 5, 196, digits);
+        soft.setTextSize(27);
+        c.drawText(Units.imperial(app) ? "mph" : "km/h", A, 244, soft);
+        if (limit > 0) drawLimit(c, SIGN_X, 118, limit);
+        drawTurn(c, SIGN_X - 34, 226, true, car.turnLeft);
+        drawTurn(c, SIGN_X + 34, 226, false, car.turnRight);
 
-    /** Telltales that only show while on, in priority order (warnings first). */
-    private static final int T_SEATBELT = 0, T_HOLD = 1, T_FRONT_FOG = 2, T_REAR_FOG = 3;
-    private final int[] extras = new int[4];
-
-    /**
-     * Status row: the five fixed icons (low beam, high beam, Autopilot, warning, charging), then any
-     * telltale that is on (seatbelt, Auto Hold, fog) in line with them, centred.
-     * Always one row (in-car feedback: a lone wrapped icon looked odd): past 6 icons the spacing
-     * tightens and, if still too wide for the panel, the whole row scales down a little (only with
-     * fog lights on as well, which this car can't do). No auto high beam icon: in the car its field
-     * never changed, even when the car's own toggle did (the owner, 28 Oct).
-     */
-    private void drawStatusRow(Canvas c, float cx, float cy) {
-        int n = 0;
-        if (car.seatbelt) extras[n++] = T_SEATBELT;
-        if (car.autoHold) extras[n++] = T_HOLD;
-        if (car.frontFog) extras[n++] = T_FRONT_FOG;
-        if (car.rearFog) extras[n++] = T_REAR_FOG;
-        int count = 5 + n;
-        float step = count > 5 ? 42 : 46, span = step * (count - 1), maxSpan = 280;
-        // centre what is drawn, not the icon centres: the first icon (low beam) reaches further
-        // left than the last one reaches right (in-car feedback: the row sat a little left)
-        float right = n > 0 ? reachRight(extras[n - 1]) : 9.5f;   // bolt
-        float k = span > maxSpan ? maxSpan / span : 1f, x = cx - span / 2f + (LOW_BEAM_REACH_LEFT - right) / 2f;
-        c.save();
-        c.scale(k, k, cx, cy);
-        Icons.headlight(c, x, cy, car.lowBeam ? Style.GOOD : Style.DIM, false, path, iconFill, iconStroke);
-        Icons.headlight(c, x + step, cy, car.highBeam ? Style.ACCENT : Style.DIM, true, path, iconFill, iconStroke);
-        Icons.autopilot(c, x + step * 2, cy, car.autopilot ? Style.ACCENT : Style.DIM, iconStroke);
-        Icons.warning(c, x + step * 3, cy, car.driverWarning != 0 ? Style.BAD : Style.DIM, path, iconFill, iconStroke);
-        Icons.bolt(c, x + step * 4, cy, car.charging ? Style.GOOD : Style.DIM, path, iconFill);
-        for (int i = 0; i < n; i++) drawExtra(c, extras[i], x + step * (5 + i), cy);
+        if (drawStrip(c, (A + B) / 2, (B - A) / 2, 296)) postInvalidateOnAnimation();
+        drawGears(c, 374);
+        drawTelltales(c);
+        c.drawRect(A, 524, B, 525.5f, hair);
+        battery.draw(c);
         c.restore();
     }
 
-    /** How far the low-beam icon's lines reach left of its centre (incl. half the stroke). */
-    private static final float LOW_BEAM_REACH_LEFT = 15.5f;
-
-    /** How far each telltale reaches right of its centre (incl. half the stroke), see Icons. */
-    private static float reachRight(int which) {
-        switch (which) {
-            case T_SEATBELT: return 9.5f;
-            case T_HOLD: return 14.5f;
-            case T_FRONT_FOG: return 14f;
-            default: return 15.5f;   // rear fog: its lines point right
-        }
-    }
-
-    private void drawExtra(Canvas c, int which, float x, float y) {
-        switch (which) {
-            case T_SEATBELT: Icons.seatbelt(c, x, y, Style.BAD, path, iconFill, iconStroke); break;
-            case T_HOLD: Icons.hold(c, x, y, Style.GOOD, iconFill, iconStroke); break;
-            case T_FRONT_FOG: Icons.fog(c, x, y, Style.GOOD, true, path, iconStroke); break;
-            default: Icons.fog(c, x, y, Style.WARN, false, path, iconStroke); break;
-        }
-    }
-
-    private void drawGears(Canvas c, float cx, float baseline) {
+    private void drawGears(Canvas c, float cy) {
         char[] g = {'R', 'P', 'N', 'D'};   // R on the left (the owner, 30 Oct)
-        float step = 44, x = cx - step * 1.5f;
-        Style.size(gearP, Style.T_GEAR);
         for (int i = 0; i < g.length; i++) {
-            gearP.setColor(g[i] == car.gearChar() ? Style.ACCENT : Style.DIM);
-            c.drawText(String.valueOf(g[i]), x + step * i, baseline, gearP);
+            boolean in = g[i] == car.gearChar();
+            float x = A + 13 + i * 52;
+            if (in) {
+                c.save();
+                c.translate(x, cy);
+                c.drawCircle(0, 0, 34, gearLight);
+                c.restore();
+            }
+            gearP.setColor(in ? Style.ACCENT : Style.light ? 0xff9aa5b3 : 0xff6f7b8b);
+            c.drawText(String.valueOf(g[i]), x, cy + gearP.getTextSize() * CAP / 2, gearP);
         }
     }
 
-    private void drawTurn(Canvas c, float cx, float cy, boolean left, boolean lit) {
-        iconFill.setColor(lit ? Style.WARN : Style.DIM);
-        iconStroke.setColor(lit ? Style.WARN : Style.DIM);
+    private static final int LOW = 0, HIGH = 1, WARNING = 2, BELT = 3, HOLD = 4, FRONT_FOG = 5, REAR_FOG = 6;
+    private final int[] lit = new int[7];
+    /** Under this a tyre is really low (the car's own warning comes about here); the Model 3 runs at 2.9. */
+    private static final double LOW_TYRE_BAR = 2.2;
+
+    /**
+     * Only the telltales that are on: Autopilot, charging or a low tyre in words on the second row,
+     * the rest as icons from the right edge, three beside the gears and the others below.
+     */
+    private void drawTelltales(Canvas c) {
+        int n = 0;
+        if (car.driverWarning != 0) lit[n++] = WARNING;
+        if (car.seatbelt) lit[n++] = BELT;
+        if (car.lowBeam) lit[n++] = LOW;
+        if (car.highBeam) lit[n++] = HIGH;
+        if (car.autoHold) lit[n++] = HOLD;
+        if (car.frontFog) lit[n++] = FRONT_FOG;
+        if (car.rearFog) lit[n++] = REAR_FOG;
+        for (int i = 0; i < n; i++) telltale(c, lit[i], B - 14 - (i % 3) * 42, i < 3 ? 374 : i < 6 ? 470 : 424);
+
+        boolean lowTyre = false;
+        for (int i = 0; i < 4; i++) {
+            double bar = car.tyreBar(i);
+            lowTyre |= bar > 0.3 && bar < LOW_TYRE_BAR;   // NaN: not known, never low
+        }
+        String words;
+        int col = Style.ACCENT;
+        if (lowTyre) { words = "Pneu bas"; col = Style.WARN; }
+        else if (car.charging) words = "En charge";
+        else if (car.autopilot) words = "Autopilot";
+        else return;
+        if (lowTyre) Icons.warning(c, A + 14, 470, col, path, iconFill, iconStroke);
+        else if (car.charging) Icons.bolt(c, A + 14, 470, col, path, iconFill);
+        else Icons.autopilot(c, A + 14, 470, col, iconStroke);
+        label.setColor(col);
+        label.setTextSize(22);
+        c.drawText(words, A + 42, 478, label);
+    }
+
+    private void telltale(Canvas c, int which, float x, float y) {
+        switch (which) {
+            case LOW: Icons.headlight(c, x, y, Style.GOOD, false, path, iconFill, iconStroke); break;
+            case HIGH: Icons.headlight(c, x, y, Style.ACCENT, true, path, iconFill, iconStroke); break;
+            case WARNING: Icons.warning(c, x, y, Style.BAD, path, iconFill, iconStroke); break;
+            case BELT: Icons.seatbelt(c, x, y, Style.BAD, path, iconFill, iconStroke); break;
+            case HOLD: Icons.hold(c, x, y, Style.GOOD, iconFill, iconStroke); break;
+            case FRONT_FOG: Icons.fog(c, x, y, Style.GOOD, true, path, iconStroke); break;
+            default: Icons.fog(c, x, y, Style.WARN, false, path, iconStroke);
+        }
+    }
+
+    /** An indicator: green while lit, as a car's own telltale (owner, 23 Dec), with a soft glow. */
+    private void drawTurn(Canvas c, float cx, float cy, boolean left, boolean on) {
+        int colour = on ? Style.GOOD : Style.light ? 0xffb3bcc7 : 0xff505b6a;
+        if (on) {
+            iconFill.setColor((colour & 0x00ffffff) | 0x12000000);
+            for (int i = 1; i <= 4; i++) c.drawCircle(cx, cy, 14 + i * 4, iconFill);
+        }
+        iconFill.setColor(colour);
+        iconStroke.setColor(colour);
         iconStroke.setStrokeWidth(6);
         float d = left ? -1 : 1;
         path.reset();
-        path.moveTo(cx + d * 11, cy);
-        path.lineTo(cx - d * 8, cy - 13);
-        path.lineTo(cx - d * 8, cy + 13);
+        path.moveTo(cx + d * 12, cy);
+        path.lineTo(cx - d * 9, cy - 15);
+        path.lineTo(cx - d * 9, cy + 15);
         path.close();
         c.drawPath(path, iconFill);
         c.drawPath(path, iconStroke);
         iconStroke.setStrokeWidth(3);
     }
 
-    private void drawLimit(Canvas c, float cx, float cy, int limit, float alpha) {
-        int a = Math.round(255 * alpha);
-        white.setAlpha(a);
-        red.setColor(Style.BAD);
-        red.setAlpha(a);
-        limitNum.setAlpha(a);
+    private void drawLimit(Canvas c, float cx, float cy, int limit) {
         c.drawCircle(cx, cy, 48, white);
         c.drawCircle(cx, cy, 44, red);
         String t = String.valueOf(limit);
-        Style.size(limitNum, Style.T_LIMIT);
-        Style.fit(limitNum, t, 72);
-        c.drawText(t, cx, cy + 14, limitNum);
+        limitNum.setTextSize(Style.T_LIMIT);
+        Style.fit(limitNum, t, 70);
+        c.drawText(t, cx, cy + limitNum.getTextSize() * CAP / 2, limitNum);
     }
 
-    /**
-     * Design 2a (15 Nov), design px: compact dial centre, then the gears, indicators and limit
-     * sign under it; in Drive the gears and indicators move up under the telltales.
-     */
-    private static final float DIAL_Y = 292, GEARS_COMPACT = 500, TURNS_COMPACT = 548, LIMIT_Y = 640,
-            GEARS_DRIVE = 196, TURNS_DRIVE = 262;
+    // ---- the LED strip's line ----
 
-    private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+    private final Paint track = Style.fill(Style.light ? 0x33000000 : 0x40000000), stripLight = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int[] stripDrawn = new int[StripLine.N];
+    private Shader stripShader;
+
+    /**
+     * [half] each side of cx: a dim track, the strip's 15 colours blending into each other, and their
+     * glow. Just the track while the strip is off or unknown. True while its colours are still moving.
+     */
+    private boolean drawStrip(Canvas c, float cx, float half, float y) {
+        r.set(cx - half, y - 3, cx + half, y + 3);
+        c.drawRoundRect(r, 3, 3, track);
+        StripLine s = app.strip();
+        long now = SystemClock.elapsedRealtime();
+        boolean moving = s.step(now, Math.min(100, Math.max(0, now - stripMs)));
+        stripMs = now;
+        if (!s.lit()) return moving;
+        if (stripShader == null || !java.util.Arrays.equals(stripDrawn, s.colours())) {
+            System.arraycopy(s.colours(), 0, stripDrawn, 0, StripLine.N);
+            stripShader = new LinearGradient(cx - half, 0, cx + half, 0, stripDrawn, null, Shader.TileMode.CLAMP);
+            stripLight.setShader(stripShader);
+        }
+        for (int i = 4; i >= 0; i--) {                 // the glow, widest first, then the line itself
+            stripLight.setAlpha(i == 0 ? 255 : 26);
+            r.set(cx - half - i * 2, y - 3 - i * 3, cx + half + i * 2, y + 3 + i * 3);
+            c.drawRoundRect(r, 3 + i * 3, 3 + i * 3, stripLight);
+        }
+        return moving;
+    }
 }

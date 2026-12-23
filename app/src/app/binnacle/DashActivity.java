@@ -42,12 +42,15 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private CarPlayAuto carplayAuto;
     private static final int CARPLAY_OFF = 0, CARPLAY_CENTRE = 1, CARPLAY_FULL = 2;
     private int carplayMode = CARPLAY_OFF;
-    private LinearLayout root;
+    private FrameLayout root;
+    /** CarPlay behind the panels shows the map alone (CarPlayPane.setMapOnly) rather than all of CarPlay. */
+    private boolean mapOnly;
+    static final String MAP_KEY = "carplay_map";
     private FrameLayout centreFrame;
-    /** The sizes last declared to xcertplay (centre w, h, full w, h). */
+    /** The sizes last declared to xcertplay (behind the panels w, h, without them w, h, and the free area). */
     private int[] declaredSizes;
-    /** The centre window's inner size, from the last layout that wasn't full screen. */
-    private int centreW, centreH;
+    /** Without the panels CarPlay is this much shorter: another size, so the iPhone knows no panel is there. */
+    private static final int FULL_TRIM = 2;
     private boolean destroying;
     /** Theme the views were built in (Style.light at onCreate). */
     private boolean lightBuilt;
@@ -83,14 +86,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right.card.setPlayer(cardCarPlay);
         left.card.setOnPage(turnCheck);
         right.card.setOnPage(turnCheck);
-        centre.setDialListener(new CentreView.DialListener() {
-            @Override public void onDialShown(float shown) { left.onDialShown(shown); }
-        });
-
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setBackgroundColor(Style.BG);
-        root.addView(left, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         camera = new CameraPane(this, new CameraPane.Listener() {
             @Override public void onCameraProblem(String problem, boolean otherApp) {
                 Toast.makeText(DashActivity.this, problem, Toast.LENGTH_LONG).show();
@@ -100,8 +95,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 if (right != null) right.setCameraOn(on);
                 // the camera over CarPlay: the right card goes back to its own page (sensors)
                 if (right != null) right.card.setCarPlayCentre(!on && carplayMode == CARPLAY_CENTRE);
-                if (left != null) left.setCentreCovered(on || carplayMode == CARPLAY_CENTRE);
                 if (centre != null) centre.setCameraUp(on);
+                panels();
                 refreshTurn();      // no next-turn card over the camera
                 // the Camera button keeps its highlight while the camera is up (no timeout), so OK
                 // closes it again; once it closes, the highlight times out as usual
@@ -125,20 +120,33 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 else carplayLink.start();
             }
         });
-        // the camera and CarPlay sit exactly over the centre's rounded window (14 design px inset);
-        // full-screen CarPlay fills it edge to edge (the side panels are hidden then)
+        carplay.setRounded(false);
+        carplay.setMapListener(new CarPlayPane.MapListener() {
+            @Override public void onMapTap() { setMapOnly(false); }
+            @Override public void onNoMap() {
+                setMapOnly(false);
+                Toast.makeText(DashActivity.this, "Pas de carte seule envoyée par l'iPhone", Toast.LENGTH_LONG).show();
+            }
+        });
+        // fork guillaume-rbe, 23 Dec: CarPlay (or the car's scene) fills the screen and the two glass
+        // panels lie over its sides; the camera sits between them
         centreFrame = new FrameLayout(this) {
             @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                int w = r - l, h = b - t, inset = Math.round(14f * h / Style.DESIGN_H);
+                int w = r - l, h = b - t;
+                float k = h / Style.DESIGN_H;
                 centre.layout(0, 0, w, h);
-                int ci = carplayMode == CARPLAY_FULL ? 0 : inset;
-                carplay.measure(View.MeasureSpec.makeMeasureSpec(w - 2 * ci, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(h - 2 * ci, View.MeasureSpec.EXACTLY));
-                carplay.layout(ci, ci, w - ci, h - ci);
-                camera.layout(inset, inset, w - inset, h - inset);
-                centre.attentionOverlay.layout(0, 0, w, h);
+                int ch = h - (carplayMode == CARPLAY_FULL ? FULL_TRIM : 0);
+                carplay.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(ch, View.MeasureSpec.EXACTLY));
+                carplay.layout(0, 0, w, ch);
+                int in = Math.round(448 * k), edge = Math.round(24 * k);
+                camera.measure(View.MeasureSpec.makeMeasureSpec(w - 2 * in, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h - 2 * edge, View.MeasureSpec.EXACTLY));
+                camera.layout(in, edge, w - in, h - edge);
+                centre.attentionOverlay.layout(in - Math.round(14 * k), 0, w - in + Math.round(14 * k), h);
                 banner.layout(0, 0, w, h);
-                if (carplayMode != CARPLAY_FULL) { centreW = w - 2 * inset; centreH = h - 2 * inset; }
+                left.layout(edge, 0, edge + Math.round(LeftPanelView.W * k), h);
+                right.layout(w - Math.round(RightPanelView.W * k), 0, w, h);
                 noteCarPlaySizes();   // declared before CarPlay is first shown
             }
         };
@@ -156,8 +164,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
             }
         });
-        root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
-        root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
+        centreFrame.addView(left);
+        centreFrame.addView(right);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Style.BG);
+        root.addView(centreFrame, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         restoreArrival(state);      // before the link: its first "no route" then leaves it up
         // no storage permission: the car renders are bundled (or in this app's own files dir)
@@ -312,7 +323,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private void setRoute(Route route) {
         handler.removeCallbacks(arrivalEnd);
         latestRoute = route;
-        right.setRoute(route != null && route.arrived ? null : route);   // the battery line goes back at once
+        left.setRoute(route != null && route.arrived ? null : route);   // the battery line goes back at once
         right.card.setRoute(route);
         left.card.setRoute(route);
         refreshTurn();
@@ -386,6 +397,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             handler.removeCallbacks(redrawCards);
             handler.postDelayed(redrawCards, MediaTap.PausedHere.LIMIT_MS + 100);   // the play button goes
         }
+
+        @Override public void next() { mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT); }
+
+        @Override public void previous() { mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS); }
 
         @Override public boolean canOpen() {
             return resumed && carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING;
@@ -516,12 +531,17 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * switching between them needs no reconnect. Sent again whenever either changes.
      */
     private void noteCarPlaySizes() {
-        int fullW = root.getWidth(), fullH = root.getHeight();
-        if (centreW <= 0 || centreH <= 0 || fullW <= 0 || fullH <= 0 || !carplayLink.connected()) return;
-        int[] sizes = {centreW, centreH, fullW, fullH};
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0 || !carplayLink.connected()) return;
+        boolean map = app.prefs().getBoolean(MAP_KEY, false);
+        float k = h / Style.DESIGN_H;
+        // CarPlay keeps its icon bar and cards in here; the left edge is where the glass takes the bar in
+        int l = Math.round((24 + LeftPanelView.GLASS) * k) & ~1, r = w - (Math.round(436 * k) & ~1);
+        int[] sizes = {w, h, w, h - FULL_TRIM, l, r, map ? 1 : 0};
         if (java.util.Arrays.equals(sizes, declaredSizes)) return;
         declaredSizes = sizes;
-        carplayLink.declareSizes(sizes);
+        carplayLink.setSafeArea(w, h, l, 0, r, h, map);       // first: the sizes then reconnect once at most
+        carplayLink.declareSizes(new int[]{w, h, w, h - FULL_TRIM});
     }
 
     /**
@@ -556,6 +576,29 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
     }
 
+    /** What the panels show of CarPlay: the glass round its icon bar, the dock's lit button, the clock. */
+    private void panels() {
+        if (left == null || right == null) return;
+        boolean all = carplayMode == CARPLAY_CENTRE && !mapOnly && !camera.isRunning();
+        left.setCarPlayBar(all);
+        right.setCarPlayShown(all);
+    }
+
+    private void setMapOnly(boolean on) {
+        if (on == mapOnly) return;
+        mapOnly = on;
+        carplay.setMapOnly(on);
+        panels();
+    }
+
+    /** The dock's CarPlay button: all of CarPlay, then the map alone (when that is on, Display), then the car. */
+    private void nextCarPlayView() {
+        if (carplayMode != CARPLAY_CENTRE) showCarPlay(CARPLAY_CENTRE);
+        else if (!mapOnly && carplayLink.hasPanels() && app.prefs().getBoolean(MAP_KEY, false)
+                && carplayLink.state() == CarPlayLink.STATE_STREAMING) setMapOnly(true);
+        else showCarPlay(CARPLAY_OFF);
+    }
+
     private void showCarPlay(int mode) {
         if (mode == CARPLAY_FULL && camera.isRunning()) mode = CARPLAY_CENTRE;   // no full screen under the camera
         if (mode == carplayMode) return;
@@ -568,10 +611,9 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right.setVisibility(full ? View.GONE : View.VISIBLE);
         carplay.setVisibility(mode == CARPLAY_OFF ? View.GONE : View.VISIBLE);
         centre.setCovered(mode != CARPLAY_OFF);   // the scene under CarPlay stops drawing (audit D9)
-        left.setCentreCovered(mode == CARPLAY_CENTRE || camera.isRunning());   // its Autopilot cue
         right.card.setCarPlayCentre(mode == CARPLAY_CENTRE && !camera.isRunning());   // Now playing moves right
-        right.setCarPlayShown(mode != CARPLAY_OFF);
-        carplay.setRounded(!full);
+        if (mode != CARPLAY_CENTRE) setMapOnly(false);
+        panels();
         centreFrame.requestLayout();
         refreshTurn();
         if (mode != CARPLAY_OFF) {
@@ -708,6 +750,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override protected void onResume() {
         super.onResume();
+        noteCarPlaySizes();     // back from Settings: the map-only switch may have changed
         firstStartQuestions();
         resumed = true;
         app.setDashResumed(true);
@@ -953,6 +996,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override public void onCarChanged(int code) {
         if (code == DashApp.THEME_CHANGED) { recreate(); return; }   // every view rebuilds its paints in the new colours
+        if (code == DashApp.STRIP_CHANGED) {   // up to 10 a second: only the view that has the speed
+            left.invalidate();
+            return;
+        }
         refreshTurn();
         switch (code) {
             case 10:
@@ -1010,7 +1057,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 // music, calls); from full screen, back to the window. Holding it goes full screen
                 // (the owner, 30 Nov: hiding was the hidden one). xcertplay's own screen (or ZLink)
                 // when the dash can't draw it.
-                if (carplayLink.connected()) showCarPlay(carplayMode == CARPLAY_OFF || carplayMode == CARPLAY_FULL ? CARPLAY_CENTRE : CARPLAY_OFF);
+                if (carplayLink.connected()) nextCarPlayView();
                 else Launch.phone(this);
                 break;
             case RightPanelView.DOCK_CAMERA:

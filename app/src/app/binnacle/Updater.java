@@ -437,7 +437,7 @@ final class Updater {
         /** Android's confirm screen, if the car left Park between the commit and Android's answer. */
         private static Intent waitingForPark;
         /** Live data says Park (set by DashApp from each car message; never true in demo). */
-        private static boolean inPark;
+        private static boolean inPark = true;     // fork guillaume-rbe: the owner updates while driving too (23 Dec), see DashApp
 
         /**
          * A written session (download thread): committed now in Park, otherwise kept for the next

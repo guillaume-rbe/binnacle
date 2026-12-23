@@ -2,8 +2,6 @@ package app.binnacle;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -43,7 +41,7 @@ import java.util.Locale;
  */
 final class SwipeCard {
 
-    static final float X0 = 24, X1 = 316, CARD_TOP = 262, CARD_BOTTOM = 594;
+    static final float X0 = 6, X1 = 334, CARD_TOP = 262, CARD_BOTTOM = 594;
     static final int PAGE_TYRES = 0, PAGE_EFFICIENCY = 1, PAGE_SENSORS = 2, PAGE_MEDIA = 3, PAGE_NAV = 4, PAGES = 5;
 
     private final View host;
@@ -57,7 +55,6 @@ final class SwipeCard {
     /** Up on screen: the left card only while the big dial is in the centre. */
     private boolean shown = true;
 
-    private final Paint tile = Style.fill(Style.PANEL);
     private final Paint line = Style.fill(Style.LINE);
     private final Paint psi = Style.text(Style.DISPLAY, Style.T_TYRE, Style.FG, Paint.Align.CENTER);
     private final Paint tyreLbl = Style.text(Style.BODY, Style.T_TYRE_POS, Style.MUTED, Paint.Align.CENTER);
@@ -182,6 +179,8 @@ final class SwipeCard {
         boolean resumable(boolean playing, boolean drawing);
         void play();
         void pause();
+        void next();
+        void previous();
         /** CarPlay is connected and could be brought up in the centre (it isn't on screen). */
         boolean canOpen();
         void open();
@@ -232,13 +231,17 @@ final class SwipeCard {
         int pinned = pinned();   // a pin or swipe to Now playing or Navigation waits while it has nothing
         if (pinned >= 0 && available(pinned)) return pinned;
         if (left) return available(PAGE_MEDIA) ? PAGE_MEDIA : PAGE_EFFICIENCY;
-        // CarPlay in the centre hides the left card, Now playing's home: the right card shows it
-        // meanwhile (in-car, 16 Nov: it was nowhere on the dash), and goes back when CarPlay does.
-        // A route comes first there (owner, 4 Dec): the next-turn card over the centre is hidden
-        // while CarPlay is on screen, which may well be showing music rather than the map
-        if (carplayCentre && available(PAGE_NAV)) return PAGE_NAV;
-        if (carplayCentre && available(PAGE_MEDIA)) return PAGE_MEDIA;
-        return car.speedKmh() >= 10 ? PAGE_TYRES : PAGE_SENSORS;
+        // fork guillaume-rbe, 23 Dec: one card, on the right. Music as soon as there is some, whether
+        // CarPlay is on screen or not; something near a slow car; otherwise the trip.
+        if (available(PAGE_MEDIA)) return PAGE_MEDIA;
+        return car.speedKmh() < 10 && near() ? PAGE_SENSORS : PAGE_EFFICIENCY;
+    }
+
+    /** A parking sensor sees something. */
+    private boolean near() {
+        for (int[] row : new int[][]{car.front, car.rear})
+            for (int d : row) if (d > 0 && d < CarState.SENSOR_NONE) return true;
+        return false;
     }
 
     private boolean chosen() {
@@ -273,6 +276,9 @@ final class SwipeCard {
         shownPage = page();
         return shownPage;
     }
+
+    /** The page on screen is [page] (as last drawn). */
+    boolean shows(int page) { return shown && shownPage == page; }
 
     /** The next page round the loop in direction dir, skipping the page the other card shows. */
     private int step(int from, int dir, int skip) {
@@ -310,7 +316,7 @@ final class SwipeCard {
     }
 
     private final Paint pinFill = Style.fill(Style.MUTED), pinStroke = Style.stroke(Style.MUTED, 2f);
-    private static final float PIN_X = X1 - 18, PIN_Y = CARD_TOP + 20, PIN_SCALE = 0.65f;
+    private static final float PIN_X = X1 - 8, PIN_Y = CARD_BOTTOM - 14, PIN_SCALE = 0.65f;
 
     /** Only an indicator: a small, quiet pin while a page is kept (the owner, 3 Nov: subtler, smaller). */
     private void drawPin(Canvas c) {
@@ -366,10 +372,6 @@ final class SwipeCard {
         cardLastMs = now;
         cardPos = cardPos < goal ? Math.min(goal, cardPos + step) : Math.max(goal, cardPos - step);
         r.set(X0, CARD_TOP, X1, CARD_BOTTOM);
-        if (!left) {   // free columns (design 2a, 15 Nov): a faint fill and no border; none on the left
-            tile.setColor(Style.light ? 0x73ffffff : (Style.PANEL2 & 0x00ffffff) | 0x73000000);
-            c.drawRoundRect(r, 14, 14, tile);
-        }
         float base = (float) Math.floor(cardPos), f = cardPos - base;
         float pos = base + f * f * (3 - 2 * f), width = X1 - X0;
         c.save();
@@ -456,7 +458,7 @@ final class SwipeCard {
                     int next = step(shownPage, x < swipeX ? 1 : -1, otherPage());   // the pages loop round
                     setPinned(next, touchMulti);                    // kept for this layout
                 } else if (Math.hypot(x - swipeX, y - swipeY) <= SWIPE_MIN / 2 && !cardMoving) {
-                    tap();
+                    tap(x, y);
                 }
                 swipeX = Float.NaN;
                 return true;
@@ -497,7 +499,7 @@ final class SwipeCard {
 
     private final float[] graph = new float[EfficiencyTracker.BUCKETS];
     private final Paint bar = Style.fill(Style.WARN);
-    private final Paint effBig = Style.text(Style.DISPLAY, Style.T_BATTERY, Style.FG, Paint.Align.CENTER);
+    private final Paint effBig = Style.text(Style.DISPLAY, 66, Style.FG, Paint.Align.LEFT);
     private final Paint centred = Style.text(Style.BODY, Style.T_SMALL, Style.MUTED, Paint.Align.CENTER);
 
     /**
@@ -507,24 +509,20 @@ final class SwipeCard {
      */
     private void drawEfficiency(Canvas c) {
         EfficiencyTracker eff = app.efficiency();
-        float cx = (X0 + X1) / 2f;
-        String per = "Wh/" + Units.distLabel(app);
         // While the car's power reading is unusable the power comes from speed alone (PowerDecoder),
         // which can't see heating or the cabin: on a short winter drive that is most of the energy,
-        // so the Wh/km came out at a quarter of the car's own figure (issue #91, 17 Nov: 103 vs 410).
-        // No Wh/km then rather than a wrong one, for the rest of the drive once any of it was
-        // estimated; the graph and the distance stay.
-        boolean estimated = app.car.powerEstimated() || eff.estimatedThisDrive();
-        float recent = estimated ? Float.NaN : eff.recentWhPerKm();
-        Style.size(effBig, Style.T_BATTERY);
-        c.drawText(Float.isNaN(recent) ? "--" : String.valueOf(Math.round(Units.perDistance(app, recent))), cx, CARD_TOP + 58, effBig);
-        Style.size(centred, Style.T_SMALL);
-        centred.setColor(Style.MUTED);
-        c.drawText(estimated ? per + " · no data" : per, cx, CARD_TOP + 84, centred);
+        // so the figure came out at a quarter of the car's own (issue #91, 17 Nov: 103 vs 410). No
+        // figure then rather than a wrong one, for the rest of the drive once any of it was estimated.
+        Style.size(small, 24);
+        c.drawText("Trajet", X0, CARD_TOP + 44, small);
+        Style.size(effBig, 66);
+        String v = consumption(app);
+        c.drawText(v, X0, CARD_TOP + 116, effBig);
+        c.drawText(consumptionUnit(app), X0 + effBig.measureText(v) + 10, CARD_TOP + 116, small);
 
         // graph: zero line low in the middle, power up in amber, regen down in green, 15 min wide
-        float gTop = CARD_TOP + 104, gBottom = CARD_TOP + 250, zero = gTop + (gBottom - gTop) * 0.62f;
-        float gx0 = X0 + 16, gx1 = X1 - 16;
+        float gTop = CARD_TOP + 146, gBottom = CARD_TOP + 292, zero = gTop + (gBottom - gTop) * 0.62f;
+        float gx0 = X0, gx1 = X1;
         c.drawRect(gx0, zero - 0.75f, gx1, zero + 0.75f, line);
         // a slot per 10 s of the last 15 min up to now (same clock as the feed), newest on the right
         eff.graph(android.os.SystemClock.elapsedRealtime(), graph);
@@ -542,18 +540,23 @@ final class SwipeCard {
                 c.drawRect(x, zero, x + bw - 1, zero + h, bar);
             }
         }
-
-        double km = eff.tripKm();
-        float trip = eff.tripWhPerKm();
-        String drive = km < 0.05 ? "--"
-                : estimated ? String.format(Locale.UK, "%.1f %s", Units.distance(app, km), Units.distLabel(app))
-                : String.format(Locale.UK, "%.1f %s · %s avg", Units.distance(app, km), Units.distLabel(app),
-                        Float.isNaN(trip) ? "--" : Math.round(Units.perDistance(app, trip)) + " " + per);
-        centred.setColor(Style.FG);
-        Style.fit(centred, drive, X1 - X0 - 24);
-        c.drawText(drive, cx, gBottom + 36, centred);
-        centred.setColor(Style.MUTED);
     }
+
+    /** This drive's consumption as people say it here, "14,2" (kWh/100 km); "--" when it isn't known. */
+    static String consumption(DashApp app) {
+        EfficiencyTracker eff = app.efficiency();
+        float wh = app.car.powerEstimated() || eff.estimatedThisDrive() ? Float.NaN : eff.recentWhPerKm();
+        return Float.isNaN(wh) ? "--" : String.format(Locale.FRANCE, "%.1f", Units.perDistance(app, wh) / 10);
+    }
+
+    static String consumptionUnit(DashApp app) { return "kWh/100 " + Units.distLabel(app); }
+
+    static String tripDistance(DashApp app) {
+        double km = app.efficiency().tripKm();
+        return km < 0.05 ? "--" : String.format(Locale.FRANCE, "%.1f", Units.distance(app, km));
+    }
+
+    private final Paint small = Style.text(Style.BODY, 24, GlassPanel.soft(), Paint.Align.LEFT);
 
     /** Graph full scale: power and regen of this size fill their half (taller bars are capped). */
     private static final float GRAPH_MAX_KW = 80, GRAPH_MAX_REGEN_KW = 50;
@@ -615,11 +618,18 @@ final class SwipeCard {
      * A tap on the page showing (owner, 13 Dec): Now playing pauses playing music and plays paused
      * music again only when this dash paused it; Navigation brings up CarPlay in the centre (MediaTap).
      */
-    private void tap() {
+    private void tap(float x, float y) {
         if (player == null) return;
         int action = MediaTap.NONE;
         NowPlaying np = nowPlaying;
         if (shownPage == PAGE_MEDIA && np != null) {
+            boolean previous = x < X0 + 90, next = x > X1 - 90;
+            if (y > KEYS_Y - 50 && (previous || next)) {
+                if (!np.controls || !player.canPlay()) return;
+                host.playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                if (next) player.next(); else player.previous();
+                return;
+            }
             action = MediaTap.onMedia(np.playing, np.controls, player.canPlay(), player.resumable(np.playing, false));
         } else if (shownPage == PAGE_NAV && route != null) {
             action = MediaTap.onNavigation(player.canOpen());
@@ -641,66 +651,108 @@ final class SwipeCard {
         return np != null && !np.playing && np.controls && player != null && player.canPlay() && player.resumable(false, true);
     }
 
-    // Now playing page layout (design px): a big cover, then title and artist (owner, 5 Nov: no
-    // progress bar or buttons, the cover gets the room). Paused (owner, 4 Dec): the cover in grey,
-    // the words dimmed, under a play button only when a tap plays it again (MediaTap, owner 13 Dec)
-    private static final float ART = 224, ART_TOP = CARD_TOP + 16, NP_TITLE_Y = CARD_TOP + 270,
-            NP_ARTIST_Y = CARD_TOP + 296;
-    private final Paint npTitle = Style.text(Style.BODY_BOLD, 21, Style.FG, Paint.Align.CENTER);
-    private final Paint npArtist = Style.text(Style.BODY, 17, Style.MUTED, Paint.Align.CENTER);
-    private final Paint npArtBg = Style.fill(Style.PANEL2), npNote = Style.stroke(Style.DIM, 5);
+    // Now playing (fork guillaume-rbe, 23 Dec: compact, as in the owner's picture): a small cover with
+    // the title and artist beside it, a wave whose light part is how far the song is, and previous,
+    // pause and next. The keys are there only while the iPhone takes media controls; paused, play is
+    // there only when a tap plays it again (MediaTap, owner 13 Dec).
+    private static final float ART = 96, ART_Y = CARD_TOP + 26, WAVE_Y = CARD_TOP + 180, KEYS_Y = CARD_TOP + 278;
+    private final Paint npTitle = Style.text(Style.BODY_BOLD, 27, Style.FG, Paint.Align.LEFT);
+    private final Paint npArtist = Style.text(Style.BODY, 22, GlassPanel.soft(), Paint.Align.LEFT);
+    private final Paint npTime = Style.text(Style.BODY, 17, Style.MUTED, Paint.Align.LEFT);
+    private final Paint npBg = Style.fill(Style.light ? 0x14000000 : 0x14ffffff), npNote = Style.stroke(Style.DIM, 5), key = Style.fill(Style.FG);
     private final Path npClip = new Path();
-    private final Paint greyArt = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-    {
-        ColorMatrix grey = new ColorMatrix();
-        grey.setSaturation(0);
-        greyArt.setColorFilter(new ColorMatrixColorFilter(grey));
-    }
-    private final Paint playDisc = Style.fill(Style.FG), playMark = Style.fill(Style.PANEL2);
-    private static final float PLAY_R = 38;
 
-    /** Now playing (CarPlay): the cover, title and artist; grey with a play button while paused. */
     private void drawNowPlaying(Canvas c) {
         NowPlaying np = nowPlaying;
         if (np == null) return;
-        boolean paused = !np.playing;
-        float cx = (X0 + X1) / 2f, artCy = ART_TOP + ART / 2;
-        r.set(cx - ART / 2, ART_TOP, cx + ART / 2, ART_TOP + ART);
+        r.set(X0, ART_Y, X0 + ART, ART_Y + ART);
+        c.save();
+        npClip.reset();
+        npClip.addRoundRect(r, 14, 14, Path.Direction.CW);
+        c.clipPath(npClip);
+        c.drawRect(r, npBg);
         if (np.art != null) {
-            c.save();
-            npClip.reset();
-            npClip.addRoundRect(r, 12, 12, Path.Direction.CW);
-            c.clipPath(npClip);
-            Paint p = paused ? greyArt : bmp;
-            p.setAlpha(paused ? 110 : 255);
-            c.drawBitmap(np.art, null, r, p);
-            c.restore();
+            bmp.setAlpha(np.playing ? 255 : 130);
+            c.drawBitmap(np.art, null, r, bmp);
+            bmp.setAlpha(255);
         } else {
-            npArtBg.setAlpha(paused ? 140 : 255);
-            c.drawRoundRect(r, 12, 12, npArtBg);
-            if (!paused) musicNote(c, cx, artCy);
+            c.save();
+            c.scale(0.8f, 0.8f, r.centerX(), r.centerY());
+            musicNote(c, r.centerX(), r.centerY());
+            c.restore();
         }
-        if (paused && playable()) {
-            // a play button over the cover: the theme's text colour, the mark cut out in the card's
-            playDisc.setColor(Style.FG);
-            playDisc.setAlpha(230);
-            c.drawCircle(cx, artCy, PLAY_R, playDisc);
-            playMark.setColor(Style.PANEL2);
-            path.reset();
-            path.moveTo(cx - 11, artCy - 17);
-            path.lineTo(cx + 18, artCy);
-            path.lineTo(cx - 11, artCy + 17);
-            path.close();
-            c.drawPath(path, playMark);
-        }
-        float textW = X1 - X0 - 28;
-        Style.size(npTitle, 21);
-        npTitle.setColor(paused ? Style.MUTED : Style.FG);
-        c.drawText(ellipsize(np.title.isEmpty() ? np.app : np.title, npTitle, textW), cx, NP_TITLE_Y, npTitle);
-        Style.size(npArtist, 17);
-        npArtist.setColor(Style.MUTED);    // not DIM while paused: too faint to read (about 2:1)
+        c.restore();
+
+        float tx = X0 + ART + 20, tw = X1 - tx;
+        Style.size(npTitle, 27);
+        Style.size(npArtist, 22);
+        npTitle.setColor(np.playing ? Style.FG : Style.MUTED);
+        c.drawText(ellipsize(np.title.isEmpty() ? np.app : np.title, npTitle, tw), tx, ART_Y + 42, npTitle);
         String by = np.artist.isEmpty() ? np.album : np.artist;
-        if (!by.isEmpty()) c.drawText(ellipsize(by, npArtist, textW), cx, NP_ARTIST_Y, npArtist);
+        if (!by.isEmpty()) c.drawText(ellipsize(by, npArtist, tw), tx, ART_Y + 76, npArtist);
+
+        long at = np.positionNowMs();
+        drawWave(c, np.title.hashCode() * 31 + np.artist.hashCode(), np.durationMs > 0 ? at / (float) np.durationMs : 0);
+        if (np.durationMs > 0) {
+            c.drawText(clock(at), X0, WAVE_Y + 46, npTime);
+            String end = clock(np.durationMs);
+            c.drawText(end, X1 - npTime.measureText(end), WAVE_Y + 46, npTime);
+            if (np.playing) host.postInvalidateDelayed(1000 - at % 1000);
+        }
+
+        if (!np.controls) return;
+        float cx = (X0 + X1) / 2f;
+        key.setColor(GlassPanel.soft());
+        skip(c, X0 + 16, -1);
+        skip(c, X1 - 16, 1);
+        key.setColor(Style.FG);
+        if (np.playing) {
+            r.set(cx - 15, KEYS_Y - 20, cx - 5, KEYS_Y + 20);
+            c.drawRoundRect(r, 2.5f, 2.5f, key);
+            r.set(cx + 5, KEYS_Y - 20, cx + 15, KEYS_Y + 20);
+            c.drawRoundRect(r, 2.5f, 2.5f, key);
+        } else {
+            key.setAlpha(playable() ? 255 : 90);
+            triangle(c, cx - 14, cx + 20, KEYS_Y, 21);
+            key.setAlpha(255);
+        }
+    }
+
+    /** Not the sound itself, which the dash never gets: a drawing of its own for each song. */
+    private void drawWave(Canvas c, int seed, float done) {
+        final int n = 66;
+        int h = seed;
+        for (int i = 0; i < n; i++) {
+            h = h * 1103515245 + 12345;                     // the same song always draws the same wave
+            float t = i / (n - 1f), rnd = (h >>> 16 & 0x7fff) / 32767f;
+            float swell = 0.5f + 0.5f * (float) Math.sin(t * Math.PI * 2.6 + (seed & 7));
+            float half = 2 + (float) Math.sin(Math.PI * t) * swell * (4 + 11 * rnd);
+            float x = X0 + 1.4f + t * (X1 - X0 - 2.8f);
+            key.setColor(t <= done ? Style.FG : Style.light ? 0xffaab4c1 : 0xff5b6777);
+            r.set(x - 1.4f, WAVE_Y - half, x + 1.4f, WAVE_Y + half);
+            c.drawRoundRect(r, 1.4f, 1.4f, key);
+        }
+    }
+
+    private void skip(Canvas c, float x, int d) {
+        triangle(c, x - d * 13, x + d * 9, KEYS_Y, 15);
+        r.set(d > 0 ? x + 10 : x - 15, KEYS_Y - 15, d > 0 ? x + 15 : x - 10, KEYS_Y + 15);
+        c.drawRoundRect(r, 1.5f, 1.5f, key);
+    }
+
+    private void triangle(Canvas c, float back, float tip, float y, float half) {
+        path.reset();
+        path.moveTo(back, y - half);
+        path.lineTo(tip, y);
+        path.lineTo(back, y + half);
+        path.close();
+        c.drawPath(path, key);
+    }
+
+    private static String clock(long ms) {
+        long s = Math.max(0, ms) / 1000;
+        return s >= 3600 ? String.format(Locale.FRANCE, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(Locale.FRANCE, "%d:%02d", s / 60, s % 60);
     }
 
     // Navigation page layout (design px), like the next-turn card (owner, 5 Dec: all too small):

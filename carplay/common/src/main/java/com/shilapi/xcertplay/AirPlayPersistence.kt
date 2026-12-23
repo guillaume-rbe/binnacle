@@ -70,6 +70,7 @@ object AirPlayPersistence {
     private const val KEY_MODEL = "model"
     private const val KEY_OEM_LABEL = "oem_label"
     private const val KEY_FPS = "display_fps"
+    private const val KEY_DASH_MAP = "dash_map_screen"
     private const val KEY_WIDTH_PHYSICAL_MM = "display_width_physical_mm"
     private const val KEY_PHYSICAL_SIZE_BASIS = "display_physical_size_basis"
     private const val KEY_MAX_DETECTED_WIDTH = "display_max_detected_width"
@@ -687,6 +688,14 @@ object AirPlayPersistence {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_HIDE_BOTTOM_BAR, hide)
             .apply()
+    }
+
+    /** The dash asked for the map-only instrument cluster screen (ICarPlayEmbed.setSafeArea). */
+    fun loadDashMap(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DASH_MAP, false)
+
+    fun saveDashMap(context: Context, map: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DASH_MAP, map).apply()
     }
 
     fun loadSafeAreaDrawOutside(context: Context): Boolean =

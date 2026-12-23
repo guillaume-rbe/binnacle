@@ -32,8 +32,9 @@ public class CentreView extends View {
      * it was 38% of the window), narrower (half-width 0.34 of the box; was 0.52), and the cars are
      * smaller: the rear view 64% and the parked car 92% of their old size. The lane still spreads
      * wider at the bottom (BOT_X), which tips the road plane up to meet the car's view (28 Oct).
+     * Fork, 23 Dec: no dial over it any more, so the road starts higher (262), wider, the car larger.
      */
-    private static final float HORIZON_Y = 418, ROAD_HALF = 0.34f, DRIVE_SCALE = 0.64f, DRIVE_BOTTOM = 638,
+    private static final float HORIZON_Y = 262, ROAD_HALF = 0.44f, DRIVE_SCALE = 0.90f, DRIVE_BOTTOM = 640,
             PARK_SCALE = 0.92f;
 
     private final DashApp app;
@@ -81,7 +82,7 @@ public class CentreView extends View {
     private final Paint odoText = Style.text(Style.BODY, 16, Style.MUTED, Paint.Align.RIGHT);
     private final Paint rawP = Style.text(Typeface.MONOSPACE, 13, 0xffc8d2de, Paint.Align.LEFT);
     private final Path path = new Path();
-    private final RectF r = new RectF(), box = new RectF();
+    private final RectF r = new RectF(), box = new RectF(), full = new RectF(), hud = new RectF();
 
     private final RectF carRect = new RectF();
     // Autopilot look
@@ -131,38 +132,10 @@ public class CentreView extends View {
         if (!on) blendStarted = false;
         invalidate();
         attentionOverlay.invalidate();
-        if (on) reportDial();         // uncovered: the next frame reports, after the snap
     }
 
-    /**
-     * The speed dial (design 2a, 15 Nov): the big one sits in the centre window in Drive and
-     * Reverse, fading in with the road; otherwise the left column shows a compact one. Exactly one
-     * speed on screen: the left column follows dialShown() (0..1) through this listener.
-     */
-    interface DialListener { void onDialShown(float shown); }
-
-    private DialListener dialListener;
-    private float reportedDial = -1;
-    private final SpeedDial dial = SpeedDial.big();
-    /** The dial's digits centre in the window box (design px of the 1212 x 692 box); the ring sits lower (SpeedDial.big). */
-    private static final float DIAL_X = 606, DIAL_Y = 340;   // 328 until 4 Dec (owner: a little lower, under the banner)
-    /** The STOP sign's centre beside the dial's digits (digits: 247 px, baseline DIAL_Y + 22). */
-    private static final float STOP_BESIDE_DX = 190, STOP_BESIDE_DY = -64;
-
-    void setDialListener(DialListener l) { dialListener = l; reportedDial = -1; reportDial(); }
-
-    /** How much of the big dial is showing: the road's hand-over, nothing while covered. */
-    float dialShown() {
-        if (covered || cameraUp) return 0;
-        return blend * blend * (3 - 2 * blend);   // smoothstep, as the car's slide
-    }
-
-    private void reportDial() {
-        float d = dialShown();
-        if (d == reportedDial || dialListener == null) return;
-        reportedDial = d;
-        dialListener.onDialShown(d);
-    }
+    /** The scene's width, and where the free middle between the panels starts, on either side. */
+    private static final float SCENE_W = 1212, HUD_L = 440;
 
     /** The camera is over the centre window (DashActivity): the window takes its rounder corner. */
     private boolean cameraUp;
@@ -175,7 +148,6 @@ public class CentreView extends View {
         if (!on) blendStarted = false;
         invalidate();
         attentionOverlay.invalidate();
-        if (on) reportDial();         // up: no dial now; closed: the next frame reports, after the snap
     }
 
     /**
@@ -184,7 +156,7 @@ public class CentreView extends View {
      * which keeps the badges in its corners clear.
      */
     private float windowRadius() {
-        return covered || cameraUp ? Style.WINDOW_RADIUS : SCENE_RADIUS;
+        return 32;
     }
 
     private static final float SCENE_RADIUS = 16f;
@@ -209,7 +181,7 @@ public class CentreView extends View {
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        glow.setShader(new RadialGradient(w / 2f, 0, Math.max(1, w * 0.52f), Style.GLOW, Style.BG, Shader.TileMode.CLAMP));
+        glow.setShader(new RadialGradient(w / 2f, h * 0.45f, Math.max(1, w * 0.45f), Style.light ? Style.GLOW : 0xff24384d, Style.light ? Style.BG : 0xff0c131c, Shader.TileMode.CLAMP));
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -217,12 +189,15 @@ public class CentreView extends View {
         c.drawRect(0, 0, getWidth(), getHeight(), glow);
         c.save();
         c.scale(s, s);
-        float w = getWidth() / s, pad = 14;
-        box.set(pad, pad, w - pad, Style.DESIGN_H - pad);
+        float w = getWidth() / s;
+        // fork guillaume-rbe, 23 Dec: the scene fills the screen behind the two panels. box is where
+        // the car and road are laid out, as wide as the old window; hud is the free middle
+        full.set(0, 0, w, Style.DESIGN_H);
+        box.set((w - SCENE_W) / 2, 0, (w + SCENE_W) / 2, Style.DESIGN_H);
+        hud.set(HUD_L, 14, w - HUD_L, Style.DESIGN_H - 14);
         if (covered) {
             // under CarPlay: only the frame round it, no scene and no animation (audit D9); the
             // attention overlay sits above CarPlay and stays live
-            c.drawRoundRect(box, windowRadius(), windowRadius(), edge);
             c.restore();
             lastFrameMs = 0;
             if (car.driverWarning != 0 || attentionUntil > SystemClock.uptimeMillis()) attentionOverlay.invalidate();
@@ -230,23 +205,11 @@ public class CentreView extends View {
         }
 
         c.save();
-        path.reset();
-        float r = windowRadius();
-        path.addRoundRect(box, r, r, Path.Direction.CW);
-        c.clipPath(path);
-        c.drawRect(box, screen);
         long now = SystemClock.uptimeMillis();
         boolean transitioning = updateBlend(now);
         apBlend = approachBlend(apBlend, car.autopilot ? 1 : 0, now);   // every frame, whatever the scene
         stopAlpha = 0;                // drawSensorArcs (inside drawDrive) places the STOP sign
         if (blend > 0) { drawDrive(c, now, blend); doorScene.pause(); } else { drawPark(c); lastFrameMs = 0; }
-        reportDial();
-        float shown = dialShown();
-        if (shown > 0) {
-            drawScrim(c, shown);
-            dial.draw(c, app, car, box.left + DIAL_X, box.top + DIAL_Y, shown, apBlend);
-            if (car.speedLimit > 0) drawLimit(c, box.left + 76, box.top + 616, Units.speedLimit(app, car.speedLimit), shown);
-        }
         drawStop(c);                  // after the scrim and dial: an urgent warning stays on top
         // the old pills only when there's no car render. They also used to bridge the hand-over to the
         // driving view (the arcs wait for the car to settle), but flashing up for that half second
@@ -259,7 +222,6 @@ public class CentreView extends View {
         drawOdometer(c);
         if (!car.raw.isEmpty() && app.rawOverlay()) drawRaw(c);
         c.restore();
-        c.drawRoundRect(box, r, r, edge);
         c.restore();
 
         if (transitioning || (car.moving() && car.speed > 0)) postInvalidateOnAnimation();
@@ -270,7 +232,7 @@ public class CentreView extends View {
      * car with two arcs ahead of it and the number, bottom right of the centre window (in-car
      * feedback: not in the AUTOPILOT chip).
      */
-    private final java.text.NumberFormat odoFormat = java.text.NumberFormat.getIntegerInstance(java.util.Locale.UK);
+    private final java.text.NumberFormat odoFormat = java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE);
 
     private String odoString, odoLabel;
     private long odoValue;
@@ -289,10 +251,8 @@ public class CentreView extends View {
             odoString = odoFormat.format(value) + " " + label;
         }
         String odo = odoString;
-        float w = odoText.measureText(odo), x = box.right - 18, y = box.bottom - 12;
-        r.set(x - w - 10, y + odoText.ascent() - 4, x + 10, y + odoText.descent() + 4);
-        c.drawRoundRect(r, 10, 10, badgeBg);              // backing so it reads over the road, light theme too
-        c.drawText(odo, x, y, odoText);
+        float x = hud.centerX() + odoText.measureText(odo) / 2, y = 688;
+        c.drawText(odo, x, y, odoText);                   // no backing (owner, 23 Dec)
     }
 
     /**
@@ -308,7 +268,7 @@ public class CentreView extends View {
         String pt = Compass.point(hd);
         Style.size(compassText, Style.T_SMALL);
         compassText.setColor(col);
-        float tw = compassText.measureText(pt), x1 = box.right - 18, y = box.top + 34;
+        float tw = compassText.measureText(pt), x1 = hud.right - 18, y = hud.top + 34;
         r.set(x1 - tw - 46, y + compassText.ascent() - 6, x1 + 10, y + compassText.descent() + 6);
         c.drawRoundRect(r, 12, 12, badgeBg);
         c.drawText(pt, x1, y, compassText);
@@ -338,10 +298,10 @@ public class CentreView extends View {
 
     private void drawFollowDistance(Canvas c) {
         // right-aligned with the odometer backing, with a clear gap above it (in-car, 2 Nov: it touched)
-        float right = box.right - 8, bottom = box.bottom - 12;
+        float right = hud.right - 8, bottom = hud.bottom - 12;
         if (car.odometer >= 0) {
             Style.size(odoText, Style.T_SMALL);
-            bottom = box.bottom - 12 + odoText.ascent() - 4 - 8;   // the odometer backing's top, less a gap
+            bottom = hud.bottom - 12 + odoText.ascent() - 4 - 8;   // the odometer backing's top, less a gap
         }
         float cx = right - 52, cy = bottom - 26;
         r.set(cx - 26, cy - 42, right, bottom);
@@ -573,8 +533,8 @@ public class CentreView extends View {
             parkRect(parkRect);
             drawGround(c, parkRect, 1f - k);
         }
-        int layer = k < 1 ? c.saveLayerAlpha(box, Math.round(255 * k)) : -1;
-        c.drawRect(box, sky);
+        int layer = k < 1 ? c.saveLayerAlpha(full, Math.round(255 * k)) : -1;
+        c.drawRect(full, sky);
 
         // road surface: trapezoid 68% wide, top 44-56%, with feathered sides: wider copies drawn
         // outermost first, each alpha chosen so the coverage ramps evenly up to the solid road
@@ -797,49 +757,6 @@ public class CentreView extends View {
         c.drawOval(r, groundRim);
     }
 
-    /**
-     * Keeps the dial on top of the road and car (design 2a): a soft radial shade in the window's
-     * own colour behind it, Drive and Reverse only, faded with the hand-over. Shader cached.
-     */
-    private void drawScrim(Canvas c, float alpha) {
-        float cx = box.left + DIAL_X, cy = box.top + DIAL_Y - 48;
-        if (scrimShader == null || scrimX != cx || scrimY != cy || scrimColour != Style.SCREEN) {
-            int base = Style.SCREEN & 0x00ffffff;
-            scrimShader = new RadialGradient(cx, cy, 340,
-                    new int[]{base | 0xeb000000, base | 0xb3000000, base | 0x2e000000, base},
-                    new float[]{0f, 0.42f, 0.66f, 1f}, Shader.TileMode.CLAMP);
-            scrimX = cx;
-            scrimY = cy;
-            scrimColour = Style.SCREEN;
-        }
-        scrim.setShader(scrimShader);
-        scrim.setAlpha(Math.round(255 * alpha));
-        c.drawCircle(cx, cy, 340, scrim);
-    }
-
-    private final Paint scrim = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private Shader scrimShader;
-    private float scrimX = Float.NaN, scrimY = Float.NaN;
-    private int scrimColour;
-
-    private final Paint limitWhite = Style.fill(0xffffffff), limitRed = Style.stroke(Style.BAD, 8);
-    private final Paint limitNum = Style.text(Style.DISPLAY, Style.T_LIMIT, 0xff111111, Paint.Align.CENTER);
-
-    /** The speed-limit sign (as the left column's), bottom left of the window in Drive and Reverse. */
-    private void drawLimit(Canvas c, float cx, float cy, int limit, float alpha) {
-        int a = Math.round(255 * alpha);
-        limitWhite.setAlpha(a);
-        limitRed.setColor(Style.BAD);
-        limitRed.setAlpha(a);
-        limitNum.setAlpha(a);
-        c.drawCircle(cx, cy, 48, limitWhite);
-        c.drawCircle(cx, cy, 44, limitRed);
-        String t = String.valueOf(limit);
-        Style.size(limitNum, Style.T_LIMIT);
-        Style.fit(limitNum, t, 72);
-        c.drawText(t, cx, cy + 14, limitNum);
-    }
-
     /** Where drive/rear.png goes so its car's box matches the behind view's car drawn in car. */
     private static void driveImage(RectF car, RectF out) {
         float u = car.width() / DoorScene.FRAME_W;
@@ -951,13 +868,6 @@ public class CentreView extends View {
     private void drawStop(Canvas c) {
         if (stopAlpha <= 0) return;
         float rad = stopRad, sx2 = stopX, sy2 = stopY;
-        // with the big dial up, beside its digits rather than over them (in-car, 15 Nov): right of
-        // the middle of a one-digit speed (it only shows under 10 km/h), inside the tick labels
-        float d = dialShown();
-        if (d > 0) {
-            sx2 = lerp(sx2, box.left + DIAL_X + STOP_BESIDE_DX, d);
-            sy2 = lerp(sy2, box.top + DIAL_Y + STOP_BESIDE_DY, d);
-        }
         stopPath.reset();
         for (int k = 0; k < 8; k++) {
             double ang = Math.PI / 8 + k * Math.PI / 4;
@@ -999,7 +909,7 @@ public class CentreView extends View {
         }
         // no gear or Autopilot chips any more (the left panel and the road show both; the owner, 30 Oct):
         // only "waiting for car data", problems, open doors and demo data
-        float x = box.left + 14 - 8;
+        float x = hud.left - 8;
         if (car.gear == CarState.GEAR_UNKNOWN) x = badge(c, x + 8, mode, Style.MUTED);
         String p = app.feedProblem();
         if (p != null) x = badge(c, x + 8, p.toUpperCase(), Style.BAD);   // before anything optional, so it is never pushed off
@@ -1020,16 +930,16 @@ public class CentreView extends View {
         badgeText.setColor(col);
         Style.size(badgeText, Style.T_BADGE);
         float tw = badgeText.measureText(text);
-        r.set(x, box.top + 12, x + tw + 24, box.top + 44);
+        r.set(x, hud.top + 12, x + tw + 24, hud.top + 44);
         c.drawRoundRect(r, 12, 12, badgeBg);
         edge.setColor(Style.LINE);
         c.drawRoundRect(r, 12, 12, edge);
-        c.drawText(text, x + 12, box.top + 34, badgeText);
+        c.drawText(text, x + 12, hud.top + 34, badgeText);
         return r.right;
     }
 
     private void drawRaw(Canvas c) {
-        float maxW = box.width() - 40;
+        float maxW = hud.width() - 40;
         rawLines.clear();
         for (Map.Entry<Integer, Bundle> e : car.raw.entrySet()) {
             String line = "code " + e.getKey() + ": " + CarState.describe(e.getValue());
@@ -1039,11 +949,11 @@ public class CentreView extends View {
                 line = line.length() > n ? "    " + line.substring(n) : "";
             }
         }
-        r.set(box.left + 10, box.top + 44, box.right - 10, box.top + 52 + 18 * (rawLines.size() + 1));
+        r.set(hud.left + 10, hud.top + 44, hud.right - 10, hud.top + 52 + 18 * (rawLines.size() + 1));
         c.drawRoundRect(r, 8, 8, badgeBg);
-        float y = box.top + 60;
+        float y = hud.top + 60;
         for (String line : rawLines) {
-            c.drawText(line, box.left + 20, y, rawP);
+            c.drawText(line, hud.left + 20, y, rawP);
             y += 18;
         }
     }

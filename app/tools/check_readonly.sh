@@ -168,10 +168,10 @@ grep -qxF '    private static final String PKG = "com.shilapi.xcertplay";' "$L" 
 grep -qxF '    private static final String SERVICE = "com.shilapi.xcertplay.CarPlayEmbedService";' "$L" || bad "CarPlayLink service changed"
 grep -qxF '    private static final String DESCRIPTOR = "com.shilapi.xcertplay.embed.ICarPlayEmbed";' "$L" || bad "CarPlayLink interface changed"
 grep -qxF '    private static final int TX_VERSION = 1, TX_LISTENER = 2, TX_ATTACH = 3, TX_DETACH = 4, TX_TOUCH = 5,' "$L" \
-    && grep -qxF '            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11;' "$L" || bad "CarPlayLink transaction codes changed"
+    && grep -qxF '            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11, TX_SAFE = 12, TX_MAP = 13;' "$L" || bad "CarPlayLink transaction codes changed"
 [ "$(grep -E '(^|[^A-Za-z0-9_])transact *\(' "$L" | grep -cvE '^ *(\*|//)')" = 1 ] || bad "CarPlayLink must have exactly one transact() call"
 grep -qxF '            if (!b.transact(txn, data, reply, oneway ? IBinder.FLAG_ONEWAY : 0)) return false;' "$L" || bad "CarPlayLink's transact call changed"
-grep -qxF '        if (txn < TX_VERSION || txn > TX_DARK) throw new IllegalArgumentException("not an ICarPlayEmbed call");' "$L" || bad "CarPlayLink's code check changed"
+grep -qxF '        if (txn < TX_VERSION || txn > TX_MAP) throw new IllegalArgumentException("not an ICarPlayEmbed call");' "$L" || bad "CarPlayLink's code check changed"
 [ "$(grep -cE '[^n]bindService\(' "$L")" = 1 ] && grep -qxF '        Intent i = new Intent().setComponent(new ComponentName(PKG, SERVICE));' "$L" || bad "CarPlayLink may bind only xcertplay's CarPlay service"
 grep -nE '\.send\(|Messenger\(binder|Messenger\(service|new Messenger\([^n]' "$L" && bad "CarPlayLink may only receive on its Messenger (above)"
 

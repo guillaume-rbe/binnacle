@@ -159,9 +159,35 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
+        watchStrip();
         new Thread(new Runnable() {
             @Override public void run() { CarPacks.removeLegacy(DashApp.this); }
         }, "car-pack-cleanup").start();
+    }
+
+    // ---- the owner's LED strip (Ruban LED, app.rubanled; fork, 23 Dec): the line under the speed ----
+
+    /** onCarChanged code: the LED strip shows something new. */
+    public static final int STRIP_CHANGED = -7;
+    /** Held by Ruban LED only (it defines it, signature level): nobody else can send the colours. */
+    private static final String STRIP_PERMISSION = "app.rubanled.permission.SHARE_STRIP";
+    private final StripLine strip = new StripLine();
+    StripLine strip() { return strip; }
+
+    /** Receives only: Ruban LED sends the dashboard strip's colours as it writes them to the strip. */
+    private void watchStrip() {
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                int[] colours;
+                try {
+                    colours = i.getIntArrayExtra("dashboard");
+                } catch (RuntimeException e) {
+                    return;                             // unreadable: as if it hadn't come
+                }
+                if (strip.hear(colours, android.os.SystemClock.elapsedRealtime()))
+                    for (Listener l : listeners) l.onCarChanged(STRIP_CHANGED);
+            }
+        }, new android.content.IntentFilter("app.rubanled.STRIP"), STRIP_PERMISSION, null);
     }
 
     // ---- phone notifications (PhoneAlerts, owner OK 3 Dec): a banner over the centre ----
@@ -615,7 +641,9 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             }
             if (stockFallbackOpen && !lastFrontCam && !demo
                     && (car.speedKmh() > CAMERA_OFF_KMH || car.gear == CarState.GEAR_P)) closeStockFallback();
-            if (!demo) Updater.Status.gear(this, car.gear == CarState.GEAR_P);   // opens a held install screen in Park
+            // fork guillaume-rbe, 23 Dec: an update he taps installs in any gear, not only in Park (the
+            // panels are away for the few seconds the dash takes to restart)
+            if (!demo) Updater.Status.gear(this, true);
             if (code == 9 && !demo) saveLights(data);
             if (staleRecovering) {                 // live data again after a stall
                 staleRecovering = false;

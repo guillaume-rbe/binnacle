@@ -204,7 +204,23 @@ internal data class CarPlaySessionSettings(
         val cluster = clusterWebDisplay.takeIf { it.enabled }?.let {
             it.override(AirPlayDisplayConfig(it.width, it.height, widthPhysicalMm = widthPhysicalMm, fps = fps,
                 primaryInputDevice = 0))
-        }
+        } ?: if (AirPlayPersistence.loadDashMap(context)) {
+            // the dash's map-only background: same size and free middle as its CarPlay window; 30 fps,
+            // as it is decoded beside the main screen
+            AirPlayDisplayConfig(
+                widthPixels = size.width,
+                heightPixels = size.height,
+                widthPhysicalMm = physical.widthMm,
+                heightPhysicalMm = physical.heightMm,
+                fps = AirPlayDisplaySettings.MIN_FPS,
+                primaryInputDevice = 0,
+                safeArea = AirPlaySafeArea.toInsets(
+                    AirPlayPersistence.loadSafeAreaRect(context, size.width, size.height),
+                    size.width, size.height, size.width, size.height,
+                ),
+                safeAreaDrawOutside = true,
+            )
+        } else null
         // 用进程级缓存而不是设置页状态：是否按实测收窄，不能取决于这次有没有点进音频质量页。
         // 本进程还没探测过时为 null，保持协议默认声明。
         val caps = AudioQualityCapabilities.cached()

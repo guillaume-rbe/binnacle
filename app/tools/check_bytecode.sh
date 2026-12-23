@@ -122,8 +122,9 @@ sites=$(printf '%s\n' "$TABLE" | awk -F'\t' '
     END { for (i = 1; i <= NR; i++) if (r[i] == "app/binnacle/CanFeed.call") print op[i-2] }')
 [ "$(printf '%s\n' "$sites" | sort | tr '\n' ' ')" = "iconst_1 iconst_2 " ] || bad "CanFeed.call may only be called with 1 and 2 (got: $sites)"
 
-# 2b. CarPlayLink.binderCall: exactly the pinned code. It refuses any code outside 1..11 (the
-#     ICarPlayEmbed calls; 11 = setDarkMode, owner OK 30 Nov) before it touches the binder and
+# 2b. CarPlayLink.binderCall: exactly the pinned code. It refuses any code outside 1..13 (the
+#     ICarPlayEmbed calls; 11 = setDarkMode, owner OK 30 Nov; 12 = setSafeArea and 13 = attachMap,
+#     CarPlay behind the panels and the map-only screen, fork owner OK 23 Dec) before it touches the binder and
 #     passes its txn argument unchanged.
 #     Any edit to the method changes this list and fails the build until it is reviewed here.
 LINK_CLASS=$(printf '%s\n' "$files" | grep '/app/binnacle/CarPlayLink\.class$')
@@ -135,7 +136,7 @@ if [ -n "$LINK_CLASS" ]; then
     ops=$(printf '%s\n' "$bc" | grep -E '^ +[0-9]+:' | awk '{print $2}' | sed 's/^ldc_w$/ldc/' | tr '\n' ' ')
     [ "$ops" = "iload_1 iconst_1 if_icmplt iload_1 bipush if_icmple new dup ldc invokespecial athrow aload_0 getfield astore aload ifnonnull iconst_0 ireturn aload iload_1 aload_2 aload_3 iload ifeq iconst_1 goto iconst_0 invokeinterface ifne iconst_0 ireturn aload_3 ifnull aload_3 invokevirtual iconst_1 ireturn astore ldc new dup invokespecial ldc invokevirtual iload_1 invokevirtual ldc invokevirtual aload invokevirtual invokevirtual invokestatic pop iconst_0 ireturn " ] \
         || bad "CarPlayLink.binderCall changed: review it, then update this guard (got: $ops)"
-    printf '%s\n' "$bc" | grep -qE '^ +6: bipush +11$' || bad "CarPlayLink.binderCall must refuse codes above 11"
+    printf '%s\n' "$bc" | grep -qE '^ +6: bipush +13$' || bad "CarPlayLink.binderCall must refuse codes above 13"
     # its strings: the one service it binds, the interface token, log text and the keys of the
     # state / layout / now-playing / route messages it receives (the route's time left, arrival time,
     # destination and next turn too, and whether it ended at its destination, owner 12 Dec), nothing else

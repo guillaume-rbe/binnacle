@@ -217,6 +217,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
 
     /** xcertplay drew the picture on the surface handed over last. */
     void pictureShown() {
+        removeCallbacks(noMap);
         // a report still queued for a surface that has gone is not for this one
         if (!coverUntilPicture || !pictureArmed) return;
         coverUntilPicture = false;
@@ -252,7 +253,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
         corners.layout(0, 0, w, h);
         updateStretch(w, h);
         int vl = 0, vt = 0, vw = w, vh = h;
-        if (videoLayout.length == 4 && videoLayout[2] > 0 && videoLayout[3] > 0) {
+        if (!mapOnly && videoLayout.length == 4 && videoLayout[2] > 0 && videoLayout[3] > 0) {
             vl = videoLayout[0]; vt = videoLayout[1]; vw = videoLayout[2]; vh = videoLayout[3];
         }
         // stretched from the top left, where the iPhone's card sits flush
@@ -285,7 +286,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
      * and a finger held still is handed over after HOLD_MS, so a long press on CarPlay's home
      * button (Siri) still works.
      */
-    private static final float CORNER_W = 0.25f, CORNER_DP = 40, MENU_SWIPE_DP = 72, MENU_SWIPE_RATIO = 1.15f, SLOP_DP = 12;
+    private static final float CORNER_W = 0.36f /* the free corner starts beside the left panel */, CORNER_DP = 40, MENU_SWIPE_DP = 72, MENU_SWIPE_RATIO = 1.15f, SLOP_DP = 12;
     private static final long HOLD_MS = 250;
     /** The held-back start of a touch in the corner, or null. */
     private MotionEvent cornerDown;
@@ -350,6 +351,10 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
+        if (mapOnly && status.getVisibility() != VISIBLE) {
+            if (action == MotionEvent.ACTION_UP && mapListener != null) mapListener.onMapTap();
+            return true;
+        }
         if (action == MotionEvent.ACTION_DOWN) gestureSent = false;
         if (menuSwipe(e)) return true;
         if (status.getVisibility() == VISIBLE && !gestureSent) return super.onTouchEvent(e);
@@ -428,7 +433,15 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
         if (!isShown()) return;
         // the size is this view's (the area CarPlay lays out for), not the video view's, which can be larger
         if (holder == null || surfaceW <= 0 || surfaceH <= 0 || getWidth() <= 0 || getHeight() <= 0 || !link.connected()) return;
-        link.attach(holder.getSurface(), getWidth(), getHeight());
+        if (mapOnly) {
+            if (attached) link.detach();                 // the main screen keeps running, unseen
+            link.attachMap(holder.getSurface(), getWidth(), getHeight());
+            mapAttached = true;
+        } else {
+            if (mapAttached) link.attachMap(null, 0, 0);
+            mapAttached = false;
+            link.attach(holder.getSurface(), getWidth(), getHeight());
+        }
         pictureArmed = true;
         // the view area switches now; the iPhone takes about this long to blur and redraw
         // (a show-cover waits for xcertplay's picture report instead)
@@ -436,18 +449,52 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
             removeCallbacks(uncover);
             postDelayed(uncover, AFTER_ATTACH_MS);
         }
-        attached = true;
+        attached = !mapOnly;
         // no-op when CarPlay is already running. Not after xcertplay gave up retrying: each new
         // state relays out the video view, and starting from here made that a reconnect loop
         // (car, 5 Nov: "Manual reconnect" every few seconds); the status tap retries instead.
         if (link.state() != CarPlayLink.STATE_FAILED) link.start();
     }
 
+    private void letGo() {
+        if (attached) link.detach();
+        if (mapAttached) link.attachMap(null, 0, 0);
+        attached = mapAttached = false;
+    }
+
+    // ---- the map alone (fork guillaume-rbe, 23 Dec): the iPhone's instrument cluster screen ----
+
+    interface MapListener {
+        /** The map was tapped: it takes no touch itself, so all of CarPlay comes back. */
+        void onMapTap();
+        /** The iPhone sent no map (its app has none, or CarPlay hasn't offered it). */
+        void onNoMap();
+    }
+
+    private MapListener mapListener;
+    private boolean mapOnly, mapAttached;
+    private static final long MAP_WAIT_MS = 6000;
+    private final Runnable noMap = new Runnable() {
+        @Override public void run() { if (mapOnly && mapListener != null) mapListener.onNoMap(); }
+    };
+
+    void setMapListener(MapListener l) { mapListener = l; }
+
+    void setMapOnly(boolean on) {
+        if (on == mapOnly) return;
+        mapOnly = on;
+        removeCallbacks(noMap);
+        if (on) postDelayed(noMap, MAP_WAIT_MS);
+        coverForShow();
+        requestLayout();
+        reattach();
+    }
+
     /** Before the link goes (activity destroyed): xcertplay lets go of the surface now. */
     void release() {
         removeCallbacks(attachNow);
-        if (attached) link.detach();
-        attached = false;
+        removeCallbacks(noMap);
+        letGo();
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) {
@@ -465,8 +512,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
     @Override public void surfaceDestroyed(SurfaceHolder h) {
         removeCallbacks(attachNow);
         // returns once xcertplay's decoder has let go, before the surface goes
-        if (attached) link.detach();
-        attached = false;
+        letGo();
         holder = null;
         surfaceW = surfaceH = 0;
     }

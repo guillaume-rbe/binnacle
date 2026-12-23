@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
+import com.shilapi.xcertplay.airplay.SafeAreaRect
 import com.shilapi.xcertplay.embed.ICarPlayEmbed
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
 import com.shilapi.xcertplay.media.CarPlayNowPlayingFeed
@@ -37,6 +38,8 @@ class CarPlayEmbedService : Service() {
     private var surface: Surface? = null
     /** Main thread: this client has a finger down on CarPlay (forwarded, not yet lifted). */
     private var fingerDown = false
+    /** The client's surface for the map-only screen (attachMap). */
+    private var mapSurface: Surface? = null
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private var lastState = -1
@@ -140,6 +143,38 @@ class CarPlayEmbedService : Service() {
             onMain { session.setHostNightMode(dark) }
         }
 
+        override fun setSafeArea(width: Int, height: Int, left: Int, top: Int, right: Int, bottom: Int, map: Boolean) {
+            if (width !in 1..MAX_SIZE || height !in 1..MAX_SIZE) return
+            val rect = if (right > left && bottom > top && left >= 0 && top >= 0 && right <= width && bottom <= height) {
+                SafeAreaRect(left, top, right, bottom)
+            } else null
+            onMain {
+                val context = this@CarPlayEmbedService
+                val same = AirPlayPersistence.loadSafeAreaRect(context, width, height) == rect &&
+                    AirPlayPersistence.loadDashMap(context) == map
+                if (same) return@onMain
+                if (rect != null) AirPlayPersistence.saveSafeAreaRect(context, width, height, rect)
+                else AirPlayPersistence.clearSafeAreaRect(context, width, height)
+                AirPlayPersistence.saveDashMap(context, map)
+                session.appendLog("Embedding app safe area $rect on ${width}x$height map=$map")
+                if (session.controller != null) session.restart("New safe area declared")
+            }
+        }
+
+        override fun attachMap(next: Surface?, width: Int, height: Int) {
+            if (next == null) {
+                onMainAndWait { releaseMap() }
+                return
+            }
+            onMain {
+                if (mapSurface !== next) releaseMap()
+                mapSurface = next
+                retainAudioFocus()
+                session.appendLog("Embedded map surface attached ${width}x$height")
+                session.attachSurface(client, CarPlaySession.SCREEN_TYPE_ALT, next)
+            }
+        }
+
         override fun detachSurface() {
             onMainAndWait { releaseSurface("Embedded surface detached") }
         }
@@ -227,7 +262,8 @@ class CarPlayEmbedService : Service() {
          * so a cover it keeps over a newly shown view can go. Sent once per attach.
          */
         override fun onPictureShown(type: Int, surface: Surface) {
-            if (type != CarPlaySession.SCREEN_TYPE_MAIN || surface !== this@CarPlayEmbedService.surface) return
+            val mine = if (type == CarPlaySession.SCREEN_TYPE_MAIN) this@CarPlayEmbedService.surface else mapSurface
+            if (surface !== mine) return
             try {
                 listener?.send(Message.obtain(null, MSG_PICTURE))
             } catch (error: RemoteException) {
@@ -438,8 +474,15 @@ class CarPlayEmbedService : Service() {
         publishState()
     }
 
+    private fun releaseMap() {
+        val current = mapSurface ?: return
+        mapSurface = null
+        session.detachSurface(client, CarPlaySession.SCREEN_TYPE_ALT, current)
+    }
+
     private fun dropClient(reason: String) {
         releaseSurface(reason)
+        releaseMap()
         // the client's look goes with it: xcertplay's own screen follows Android's night mode again
         session.clearHostNightMode()
         listenerDeath?.let { death -> runCatching { listener?.binder?.unlinkToDeath(death, 0) } }
@@ -484,7 +527,7 @@ class CarPlayEmbedService : Service() {
 
     companion object {
         private const val TAG = "xcertplay-embed"
-        const val API_VERSION = 6
+        const val API_VERSION = 7
         const val MSG_STATE = 1
         const val MSG_HOST_UI = 2
         const val MSG_LAYOUT = 3

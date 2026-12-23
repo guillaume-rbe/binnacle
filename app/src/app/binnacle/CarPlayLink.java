@@ -25,7 +25,7 @@ import android.view.Surface;
  *
  * Plain Binder calls, no AIDL (the guards allow no binder stubs): each call writes the interface
  * token and its arguments in the order AIDL uses, and call() refuses any code but TX_VERSION ..
- * TX_DARK. The service is protected by a signature permission, so this works only when xcertplay
+ * TX_MAP. The service is protected by a signature permission, so this works only when xcertplay
  * is signed with the same key as the dash; otherwise binding fails and the dash opens xcertplay's
  * own screen as before.
  */
@@ -59,9 +59,11 @@ final class CarPlayLink implements ServiceConnection {
     private static final int API_VERSION = 2;
     /** ICarPlayEmbed transaction codes (FIRST_CALL_TRANSACTION + position), fixed by API 2 (11: API 4). */
     private static final int TX_VERSION = 1, TX_LISTENER = 2, TX_ATTACH = 3, TX_DETACH = 4, TX_TOUCH = 5,
-            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11;
+            TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11, TX_SAFE = 12, TX_MAP = 13;
     /** The first xcertplay API with setDarkMode (TX_DARK). */
     private static final int API_DARK = 4;
+    /** The first xcertplay API with setSafeArea and attachMap (fork guillaume-rbe, 23 Dec). */
+    private static final int API_PANELS = 7;
     /** The first xcertplay API that says when the picture is drawn (MSG_PICTURE). */
     private static final int API_PICTURE = 6;
     /** The bound xcertplay's API version, or 0 while unbound. */
@@ -156,7 +158,9 @@ final class CarPlayLink implements ServiceConnection {
         while (Math.max(o.outWidth, o.outHeight) / sample > COVER_MAX_PX) sample *= 2;
         o.inJustDecodeBounds = false;
         o.inSampleSize = sample;
-        return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        if (b != null) b.setHasMipMap(true);        // drawn much smaller than it is: stays smooth
+        return b;
     }
 
     /** xcertplay signed with this app's key (its embed service also requires that). */
@@ -303,6 +307,28 @@ final class CarPlayLink implements ServiceConnection {
 
     void detach() { call(TX_DETACH, token(), false); }
 
+    /** CarPlay can run behind the panels (setSafeArea) and send its map alone (attachMap). */
+    boolean hasPanels() { return apiVersion >= API_PANELS; }
+
+    /** Where CarPlay keeps its own buttons on a w x h surface: between the panels. [map]: the map-only screen too. */
+    void setSafeArea(int w, int h, int left, int top, int right, int bottom, boolean map) {
+        if (!hasPanels()) return;
+        Parcel d = token();
+        for (int v : new int[]{w, h, left, top, right, bottom, map ? 1 : 0}) d.writeInt(v);
+        call(TX_SAFE, d, false);
+    }
+
+    /** Shows the map alone in [surface]; null takes it away. */
+    void attachMap(Surface surface, int width, int height) {
+        if (!hasPanels()) return;
+        Parcel d = token();
+        d.writeInt(surface != null ? 1 : 0);
+        if (surface != null) surface.writeToParcel(d, 0);
+        d.writeInt(width);
+        d.writeInt(height);
+        call(TX_MAP, d, false);
+    }
+
     void touch(MotionEvent e) {
         Parcel d = token();
         d.writeInt(1);
@@ -392,7 +418,7 @@ final class CarPlayLink implements ServiceConnection {
 
     /** The one Binder call: only ICarPlayEmbed codes, on xcertplay's service. */
     private boolean binderCall(int txn, Parcel data, Parcel reply, boolean oneway) {
-        if (txn < TX_VERSION || txn > TX_DARK) throw new IllegalArgumentException("not an ICarPlayEmbed call");
+        if (txn < TX_VERSION || txn > TX_MAP) throw new IllegalArgumentException("not an ICarPlayEmbed call");
         IBinder b = binder;
         if (b == null) return false;
         try {

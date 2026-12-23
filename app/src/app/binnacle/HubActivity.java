@@ -289,6 +289,9 @@ public class HubActivity extends Activity {
                             CarPlayAuto.KEY, CarPlayAuto.DEFAULT,
                             new String[]{CarPlayAuto.OFF, CarPlayAuto.BACKGROUND, CarPlayAuto.SHOW},
                             new String[]{"Off", "Background", "Show"}),
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY)
+                            ? switchCard("Carte seule", "Le bouton CarPlay passe aussi par la carte sans icônes (Plans, Waze). CarPlay se reconnecte une fois",
+                            DashActivity.MAP_KEY, false) : null,
                     // the stock Bluetooth module's own auto-connect: Binnacle's CarPlay uses Android
                     // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
                     btAutoConnectCard(UnitSetup.installed(this, UnitSetup.XCERTPLAY)),
@@ -1751,10 +1754,6 @@ public class HubActivity extends Activity {
 
     private void startUpdate(Updater.Release r, boolean carplay, boolean dashNext) {
         DashApp app = DashApp.get(this);
-        if (app.car.gear != CarState.GEAR_P) {   // Park only, not just "not D or R": Neutral or no car data aren't safe
-            Toast.makeText(this, "Update in Park: installing restarts the dash", Toast.LENGTH_LONG).show();
-            return;
-        }
         if (Updater.installing()) return;   // a download is already running
         if (!Updater.allowedToInstall(this)) {
             // straight to Android's switch (owner, 8 Nov: fewer stops); the update carries on by
