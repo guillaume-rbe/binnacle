@@ -15,6 +15,11 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   qu'il n'est pas là). Si l'iPhone n'est pas là, nouvel essai 3 s après, puis 6, 12, 15 s ; une
   session qui tombe est relancée dès que le dash l'entend. Seuls *End CarPlay* et la mise en veille
   de la voiture arrêtent les essais, jusqu'au réveil suivant.
+- **Réveil : CarPlay attend le Bluetooth sans défaire son Wi-Fi** (CarPlay 1.4.33, `WirelessBringUp`,
+  23 déc.) : la voiture coupe le Bluetooth de l'écran en veille. Lancé dès 0,5 s, CarPlay montait son
+  Wi-Fi, voyait le Bluetooth encore coupé, démontait tout et recommençait. Il l'attend maintenant
+  (15 s au plus) avec le Wi-Fi déjà prêt, et rappelle l'iPhone une 2e fois 1 s après un appel manqué
+  avant de tout reconstruire. Pas encore essayé dans la voiture.
 - **Aucune notification du téléphone** sur l'écran (`PhoneAlerts` jamais démarré, réglage retiré).
 - **Bouton CarPlay du dock** dessiné comme les autres : plus de fond ni de contour vert, pictogramme
   toujours en couleur.

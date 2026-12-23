@@ -1203,7 +1203,17 @@ class CarPlayController(
 
             val adapter = bluetoothAdapter
                 ?: throw IOException("Bluetooth adapter is unavailable")
-            if (!adapter.isEnabled) throw IOException("Bluetooth is not enabled")
+            val bluetoothOn = WirelessBringUp.awaitBluetooth(
+                isOn = adapter::isEnabled,
+                cancelled = { isStaleWirelessRun(generation) },
+                now = { System.nanoTime() / 1_000_000L },
+                sleep = Thread::sleep,
+            )
+            if (isStaleWirelessRun(generation)) {
+                closeWirelessStack()
+                return
+            }
+            if (!bluetoothOn) throw IOException("Bluetooth is not enabled")
             val devices = selectWirelessBluetoothDevices(adapter)
             val hostBluetoothMac = accessoryBluetoothMac(adapter)
             debugLog(
@@ -1272,7 +1282,10 @@ class CarPlayController(
                 return
             }
 
-            val channel = connectWirelessBluetoothDevices(devices, generation)
+            val channel = WirelessBringUp.callIphone(
+                cancelled = { isStaleWirelessRun(generation) },
+                sleep = Thread::sleep,
+            ) { connectWirelessBluetoothDevices(devices, generation) }
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
                 return
