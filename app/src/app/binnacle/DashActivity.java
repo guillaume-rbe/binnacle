@@ -143,7 +143,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 camera.measure(View.MeasureSpec.makeMeasureSpec(w - 2 * in, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(h - 2 * edge, View.MeasureSpec.EXACTLY));
                 camera.layout(in, edge, w - in, h - edge);
-                centre.attentionOverlay.layout(in - Math.round(14 * k), 0, w - in + Math.round(14 * k), h);
+                centre.attentionOverlay.layout(0, 0, w, h);
                 banner.layout(0, 0, w, h);
                 left.layout(edge, 0, edge + Math.round(LeftPanelView.W * k), h);
                 right.layout(w - Math.round(RightPanelView.W * k), 0, w, h);
@@ -153,8 +153,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre);
         centreFrame.addView(carplay);      // below the camera: the camera covers CarPlay, its sound goes on
         centreFrame.addView(camera);
-        // the red "pay attention" strip, above the camera (it only draws; touches go through)
-        centreFrame.addView(centre.attentionOverlay);
         banner = new AlertBanner(this, app);
         // phone notifications and the next turn, over the dash and over the strip, which still shows either
         // side of the card and in the blue gutter (owner, 4 Dec); the banner never draws over the camera
@@ -164,6 +162,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
             }
         });
+        centreFrame.addView(centre.attentionOverlay);   // Autopilot asking for the wheel; it only draws, touches go through
         centreFrame.addView(left);
         centreFrame.addView(right);
         root = new FrameLayout(this);

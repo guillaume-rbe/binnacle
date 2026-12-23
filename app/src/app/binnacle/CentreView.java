@@ -44,27 +44,15 @@ public class CentreView extends View {
     private final Paint edge = Style.stroke(Style.LINE, 1.5f);
     private final Paint sky = new Paint();
     private final Paint road = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint attention = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint attentionSpill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private Shader attentionShader;
-    private float attentionTop = Float.NaN;
-    private long attentionUntil;
     private final Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG), groundRim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.Matrix groundMatrix = new android.graphics.Matrix();
     private Shader groundShader;
     private float groundKey = Float.NaN;
-    private final RectF attentionBox = new RectF(), attentionBar = new RectF();
-    private final Path attentionClip = new Path();
     /**
-     * The attention bar is drawn in this view, which sits above the in-dash camera (DashActivity),
-     * so it still shows while the camera covers the centre window.
+     * Autopilot's call for the wheel is drawn in this view, above CarPlay and the in-dash camera
+     * (DashActivity), so it shows whatever is in the middle.
      */
     final View attentionOverlay;
-    /** The strip follows the car's warning and fades out this fast once it drops (in-car: 3 s felt late). */
-    private static final long ATTENTION_MIN_MS = 250;
-    /** LEDs on each side of the centre, and how often a pulse runs out to the edges. */
-    private static final int ATTENTION_LEDS = 24;
-    private static final long ATTENTION_PERIOD_MS = 900;
     /** Road side feather: width at the bottom (px, ~15% of it at the horizon) and its number of steps. */
     private static final float ROAD_FEATHER = 90f;
     private static final int ROAD_FEATHER_STEPS = 12;
@@ -173,7 +161,7 @@ public class CentreView extends View {
         groundRim.setColor(0x2a7fd4ff);
         attentionOverlay = new View(c) {
             @Override protected void onDraw(Canvas canvas) {
-                if (drawAttention(canvas, SystemClock.uptimeMillis())) postInvalidateOnAnimation();
+                if (drawAttention(canvas)) postInvalidateOnAnimation();
             }
         };
         this.app = app;
@@ -200,7 +188,7 @@ public class CentreView extends View {
             // attention overlay sits above CarPlay and stays live
             c.restore();
             lastFrameMs = 0;
-            if (car.driverWarning != 0 || attentionUntil > SystemClock.uptimeMillis()) attentionOverlay.invalidate();
+            if (car.driverWarning != 0) attentionOverlay.invalidate();
             return;
         }
 
@@ -217,7 +205,7 @@ public class CentreView extends View {
         if (app.art() == null || app.art().rear == null) drawSensors(c);
         drawBadges(c);
         drawCompass(c);
-        if (car.driverWarning != 0 || attentionUntil > now) attentionOverlay.invalidate();
+        if (car.driverWarning != 0) attentionOverlay.invalidate();
         if (car.autopilot && car.followDistance >= 0 && blend > 0) drawFollowDistance(c);
         drawOdometer(c);
         if (!car.raw.isEmpty() && app.rawOverlay()) drawRaw(c);
@@ -239,7 +227,7 @@ public class CentreView extends View {
 
     /** Odometer as a quiet line, bottom right of the centre window (moved out of the right column). */
     private void drawOdometer(Canvas c) {
-        if (car.odometer < 0) return;
+        if (car.odometer < 0 || arcFade > 0) return;     // not over the parking sensors' arcs
         Style.size(odoText, Style.T_SMALL);              // a little bigger than the 16 px scale text (in-car feedback)
         odoText.setColor(Style.FG);
         // rebuilt only when the reading or its unit changes, not every frame (audit D9)
@@ -318,81 +306,17 @@ public class CentreView extends View {
         c.drawText(String.valueOf(car.followDistance), cx + 26, cy + 14, distText);
     }
 
-    /**
-     * Autopilot attention warning (driverwarning, a 2-3 s pulse every few minutes on Autosteer in
-     * the 28 Oct drive log): a row of red LEDs along the top of the centre window, with pulses
-     * running out from the centre to both edges, mirrored (the owner's design, 29 Oct). Blue because
-     * it is a reminder, not a danger. It shows while the car's warning is on and fades out over ATTENTION_MIN_MS once the
-     * car clears it, like the stock dash and the Tesla screen. Returns true while it needs more frames.
-     */
-    private static final long GUTTER_PULSE_MS = 1200;
-    private final Path gutterPath = new Path();
-    private final Paint gutter = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Autopilot asks for the wheel: the light from both sides (SideGlow), over CarPlay and under the panels. */
+    private final SideGlow sideGlow = new SideGlow();
 
-    /** The LED strip, its glow and light spill are red; the gutter's breathing stays blue (owner, 12 Nov). */
-    private static final int STRIP_RED = 0xffff3b30;
-    /** How far the red light falls below the LEDs: short, so it stays off a banner card's text (34 until 4 Dec). */
-    private static final float SPILL_H = 18;
-
-    private boolean drawAttention(Canvas c, long now) {
-        if (car.driverWarning != 0) attentionUntil = now + ATTENTION_MIN_MS;
-        float fade = Math.min(1f, (attentionUntil - now) / (float) ATTENTION_MIN_MS);
-        if (fade <= 0) return false;
-        // the same scaled, inset, rounded window as onDraw (this runs in attentionOverlay)
-        float s = attentionOverlay.getHeight() / Style.DESIGN_H, pad = 14;
-        attentionBox.set(pad, pad, attentionOverlay.getWidth() / s - pad, Style.DESIGN_H - pad);
-        // low enough that the glow above the LEDs stays inside the window (owner, 4 Dec: it was cut off)
-        float top = attentionBox.top + 8, ledH = 7, cx = attentionBox.centerX();
-        if (attentionShader == null || attentionTop != top) {   // light spilling down from the LEDs
-            attentionShader = new LinearGradient(0, top, 0, top + SPILL_H, STRIP_RED, STRIP_RED & 0x00ffffff, Shader.TileMode.CLAMP);
-            attentionTop = top;
-        }
-        attentionSpill.setShader(attentionShader);
+    private boolean drawAttention(Canvas c) {
+        float level = sideGlow.level(car);
+        if (level <= 0) return false;
+        float s = attentionOverlay.getHeight() / Style.DESIGN_H;
         c.save();
         c.scale(s, s);
-        // a soft blue breathing in the gutter between the centre column's edges and the rounded
-        // window, behind it all (the owner, 31 Oct: more noticeable, still subtle)
-        float breath = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * (now % GUTTER_PULSE_MS) / GUTTER_PULSE_MS);
-        gutterPath.reset();
-        gutterPath.setFillType(Path.FillType.EVEN_ODD);
-        gutterPath.addRect(0, 0, attentionOverlay.getWidth() / s, Style.DESIGN_H, Path.Direction.CW);
-        gutterPath.addRoundRect(attentionBox, windowRadius(), windowRadius(), Path.Direction.CW);
-        gutter.setColor(0xff36b9ff);
-        gutter.setAlpha(Math.round(fade * (50 + 130 * breath)));
-        c.drawPath(gutterPath, gutter);
-        attentionClip.reset();
-        attentionClip.addRoundRect(attentionBox, windowRadius(), windowRadius(), Path.Direction.CW);
-        c.clipPath(attentionClip);
-        // the strip stops short of the rounded corners, which used to clip its outer LEDs
-        float half = attentionBox.width() / 2 - Math.max(windowRadius(), SCENE_RADIUS) - 12, pitch = half / ATTENTION_LEDS, ledW = pitch * 0.62f;
-        float phase = (now % ATTENTION_PERIOD_MS) / (float) ATTENTION_PERIOD_MS;
-        for (int i = 0; i < ATTENTION_LEDS; i++) {
-            float d = (i + 0.5f) / ATTENTION_LEDS;                   // 0 = centre, 1 = edge
-            float behind = phase - d * 0.8f;                          // how far the pulse front is past this LED
-            if (behind < 0) behind += 1;
-            float lit = behind < 0.35f ? 1 - behind / 0.35f : 0;      // bright at the front, fading tail
-            float level = fade * (0.18f + 0.82f * lit * lit);
-            for (int side = -1; side <= 1; side += 2) {
-                float x = cx + side * (i + 0.5f) * pitch;
-                attentionBar.set(x - pitch / 2, top, x + pitch / 2, top + SPILL_H);
-                // the outer few fade out, so the light below the strip has no hard end
-                float taper = Math.min(1f, (ATTENTION_LEDS - i) / 4f);
-                attentionSpill.setAlpha(Math.round(110 * level * lit * taper));
-                if (lit > 0) c.drawRect(attentionBar, attentionSpill);
-                attention.setColor(STRIP_RED);                        // glow: a wide faint halo, then a tighter one
-                float glow = level * (0.3f + 0.7f * lit);
-                attention.setAlpha(Math.round(55 * glow));
-                attentionBar.set(x - ledW / 2 - 7, top - 5, x + ledW / 2 + 7, top + ledH + 5);
-                c.drawRoundRect(attentionBar, 8, 8, attention);
-                attention.setAlpha(Math.round(110 * glow));
-                attentionBar.set(x - ledW / 2 - 3, top - 3, x + ledW / 2 + 3, top + ledH + 3);
-                c.drawRoundRect(attentionBar, 6, 6, attention);
-                attention.setColor(Style.light ? STRIP_RED : lit > 0.6f ? 0xffffe2de : 0xffff8a80);   // the LED itself: near white when hot (dark), solid red on light (pale ones read as rings)
-                attention.setAlpha(Math.round(255 * level));
-                attentionBar.set(x - ledW / 2, top, x + ledW / 2, top + ledH);
-                c.drawRoundRect(attentionBar, 3, 3, attention);
-            }
-        }
+        sideGlow.draw(c, 0, false, level);
+        sideGlow.draw(c, attentionOverlay.getWidth() / s, true, level);
         c.restore();
         return true;
     }

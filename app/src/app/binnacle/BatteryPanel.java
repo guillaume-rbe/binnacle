@@ -9,11 +9,11 @@ import android.graphics.Shader;
 import android.view.View;
 
 /**
- * The battery at the foot of the left panel: a large %, the range beside it and a thin lit bar (fork
+ * The battery in the left panel, under the gears: a large %, the range beside it and a thin lit bar (fork
  * guillaume-rbe, 23 Dec; moved out of RightPanelView). Drawn in the panel's design px.
  */
 final class BatteryPanel {
-    private static final float X0 = LeftPanelView.A, X1 = LeftPanelView.B, NUM_Y = 598, BAR_TOP = 622;
+    private static final float X0 = LeftPanelView.A, X1 = LeftPanelView.B, NUM_Y = 200, BAR_TOP = 220;
 
     private final View host;
     private final DashApp app;

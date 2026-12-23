@@ -29,14 +29,24 @@ final class GlassPanel {
         fill.setShader(new LinearGradient(0, TOP, 0, BOTTOM, l ? 0xc8f8fafc : 0xb5222d3a, l ? 0xd8e9eef4 : 0xc9161e29, Shader.TileMode.CLAMP));
         edge.setShader(new LinearGradient(0, TOP, 0, BOTTOM, l ? 0x30000000 : 0x26ffffff, l ? 0x12000000 : 0x0affffff, Shader.TileMode.CLAMP));
         int bad = Style.BAD & 0x00ffffff;
-        warn.setShader(new LinearGradient(0, TOP, 0, TOP + (BOTTOM - TOP) * 0.62f,
-                new int[]{bad | 0x42000000, bad | 0x26000000, bad}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP));
+        // strongest behind the speed, which is half way down
+        warn.setShader(new LinearGradient(0, TOP, 0, BOTTOM,
+                new int[]{bad | 0x1c000000, bad | 0x42000000, bad | 0x3a000000, bad}, new float[]{0, 0.38f, 0.66f, 1}, Shader.TileMode.CLAMP));
     }
 
     void setRight(float x, float clearFrom) { right = x; this.clearFrom = clearFrom; }
 
-    /** red: how far over the speed limit (SpeedGlow, 0..1), from the top down. */
-    void draw(Canvas c, float red) {
+    private final SideGlow glow = new SideGlow();
+    private final android.graphics.Path shape = new android.graphics.Path();
+
+    /** Autopilot's call for the wheel, 0..1 (SideGlow); while it isn't 0 the view keeps drawing. */
+    float alert(CarState car) { return glow.level(car); }
+
+    /**
+     * red: how far over the speed limit (SpeedGlow, 0..1); alert: the light from the screen's side
+     * (alert(), 0..1), whose edge is at screenEdge.
+     */
+    void draw(Canvas c, float red, float alert, float screenEdge) {
         r.set(left, TOP, right, BOTTOM);
         if (clearFrom < right) {
             c.save();
@@ -49,6 +59,15 @@ final class GlassPanel {
             c.restore();
         } else {
             tint(c, red, 1);
+        }
+        if (alert > 0) {
+            // what the glass took of the overlay's light under it, given back
+            shape.reset();
+            shape.addRoundRect(r, RADIUS, RADIUS, android.graphics.Path.Direction.CW);
+            c.save();
+            c.clipPath(shape);
+            glow.draw(c, screenEdge, screenEdge > left, alert * 0.8f);
+            c.restore();
         }
         r.inset(1, 1);
         c.drawRoundRect(r, RADIUS - 1, RADIUS - 1, edge);

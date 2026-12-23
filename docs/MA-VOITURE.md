@@ -28,11 +28,13 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   toujours en couleur.
 - **Nouvel affichage** (1.1.0, 23 déc.) : CarPlay (ou la voiture) remplit l'écran, deux panneaux de verre
   par-dessus (`GlassPanel`), toujours au même endroit.
-  - *Gauche* (`LeftPanelView`, `BatteryPanel`) : vitesse en blanc, panneau de limitation, clignotants **verts**,
-    ligne du ruban LED, R P N D, voyants allumés seulement, Autopilot / En charge / Pneu bas (< 2,2 bar),
-    batterie. Au-dessus de la limite, le verre **rougit doucement** (`SpeedGlow` : dès 1 km/h, à fond à 5).
+  - *Gauche* (`LeftPanelView`, `BatteryPanel`), de haut en bas depuis la 1.1.2 : R P N D et voyants allumés
+    seulement, batterie, vitesse en blanc avec le panneau de limitation et les clignotants **verts**, ligne du
+    ruban LED, Autopilot / En charge / Pneu bas (< 2,2 bar). Au-dessus de la limite, le verre **rougit doucement** (`SpeedGlow` : dès 1 km/h, à fond à 5).
   - *Droite* (`RightPanelView`, `SwipeCard`) : heure, température, musique (pochette, position, précédent /
     pause / suivant) ou trajet, conso en **kWh/100 km**, boutons CarPlay / Caméra / Applis.
+  - *Autopilot demande de tenir le volant* : une lueur bleue respire sur les **deux côtés** de l'écran, derrière
+    les textes (`SideGlow`, 1.1.2), avec ou sans les panneaux ; plus de bande rouge en haut.
   - *Barre d'icônes CarPlay* : l'iPhone la dessine dans la zone libre qu'on lui donne, contre le panneau de
     gauche, dont le verre l'entoure (`noteCarPlaySizes`, `ICarPlayEmbed.setSafeArea`, API 7). Mesurée sur
     une photo de mon écran (Waze, ancien affichage) : à gauche, 22 px après le bord, 128 px de large
@@ -57,7 +59,9 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   être désinstallées une fois (Binnacle `com.xbs.launcher` et CarPlay `com.shilapi.xcertplay`).
 - Versions : `1.0.1-g1` (versionCode 29) pour le premier build du fork ; `1.0.1-g2` (30) : images
   de voiture depuis ce fork ; `1.1.0` (31) : nouvel affichage, avec CarPlay 1.4.33 et Ruban LED 1.1 ;
-  `1.1.1` (32) : barre d'icônes CarPlay à sa vraie taille, gris lisibles au soleil.
+  `1.1.1` (32) : barre d'icônes CarPlay à sa vraie taille, gris lisibles au soleil ; `1.1.2`
+  (33) : rapports et batterie au-dessus de la vitesse, alerte Autopilot en lueur sur les deux côtés, kilométrage
+  masqué pendant les radars.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build

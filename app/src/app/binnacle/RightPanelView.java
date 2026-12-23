@@ -83,7 +83,9 @@ public class RightPanelView extends View {
         float s = getHeight() / Style.DESIGN_H;
         c.save();
         c.scale(s, s);
-        glass.draw(c, 0);
+        float alert = glass.alert(car);
+        if (alert > 0) postInvalidateOnAnimation();
+        glass.draw(c, 0, alert, W);
 
         // the time and the outside temperature; CarPlay's own bar has the time while it is up
         Style.size(head, 34);

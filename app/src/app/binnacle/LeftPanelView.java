@@ -32,6 +32,8 @@ public class LeftPanelView extends View {
     /** Digit height over text size (Roboto Condensed Bold), to centre digits on a height. */
     private static final float CAP = 0.711f;
     private static final float SIGN_X = B - 48;
+    /** The gears and lit telltales on top, level with the right panel's time, the battery under them (owner, 23 Dec); the speed's baseline; the words' row. */
+    private static final float GEARS_Y = 86, SPEED_Y = 450, WORDS_Y = 638;
 
     private final DashApp app;
     private final CarState car;
@@ -111,24 +113,27 @@ public class LeftPanelView extends View {
         glow.step(speed, limit, now - glowMs > 1000 ? 5000 : now - glowMs);   // after a gap: straight to where it should be
         glowMs = now;
         if (!glow.settled(speed, limit)) postInvalidateOnAnimation();
-        glass.draw(c, glow.red());
+        float alert = glass.alert(car);
+        if (alert > 0) postInvalidateOnAnimation();
+        glass.draw(c, glow.red(), alert, -24);
         if (carPlayBar) c.drawRect(GLASS, 60, GLASS + 1.5f, 660, hair);
 
         String t = speed < 0 ? "--" : String.valueOf(speed);
         digits.setTextSize(184);                       // as big as it goes: the text-size setting has nothing to add
         digits.setColor(speed < 0 ? Style.DIM : Style.FG);
         Style.fit(digits, t, SIGN_X - 48 - 16 - A);
-        c.drawText(t, A - 5, 196, digits);
+        c.drawText(t, A - 5, SPEED_Y, digits);
         soft.setTextSize(27);
-        c.drawText(Units.imperial(app) ? "mph" : "km/h", A, 244, soft);
-        if (limit > 0) drawLimit(c, SIGN_X, 118, limit);
-        drawTurn(c, SIGN_X - 34, 226, true, car.turnLeft);
-        drawTurn(c, SIGN_X + 34, 226, false, car.turnRight);
+        c.drawText(Units.imperial(app) ? "mph" : "km/h", A, SPEED_Y + 48, soft);
+        if (limit > 0) drawLimit(c, SIGN_X, SPEED_Y - 78, limit);
+        drawTurn(c, SIGN_X - 34, SPEED_Y + 30, true, car.turnLeft);
+        drawTurn(c, SIGN_X + 34, SPEED_Y + 30, false, car.turnRight);
 
-        if (drawStrip(c, (A + B) / 2, (B - A) / 2, 296)) postInvalidateOnAnimation();
-        drawGears(c, 374);
+        if (drawStrip(c, (A + B) / 2, (B - A) / 2, SPEED_Y + 100)) postInvalidateOnAnimation();
+        drawGears(c, GEARS_Y);
+        c.drawRect(A, 138, B, 139.5f, hair);      // level with the right panel's
         drawTelltales(c);
-        c.drawRect(A, 524, B, 525.5f, hair);
+        c.drawRect(A, 284, B, 285.5f, hair);
         battery.draw(c);
         c.restore();
     }
@@ -167,7 +172,7 @@ public class LeftPanelView extends View {
         if (car.autoHold) lit[n++] = HOLD;
         if (car.frontFog) lit[n++] = FRONT_FOG;
         if (car.rearFog) lit[n++] = REAR_FOG;
-        for (int i = 0; i < n; i++) telltale(c, lit[i], B - 14 - (i % 3) * 42, i < 3 ? 374 : i < 6 ? 470 : 424);
+        for (int i = 0; i < n; i++) telltale(c, lit[i], B - 14 - (i % 3) * 42, i < 3 ? GEARS_Y : i < 6 ? WORDS_Y : WORDS_Y - 42);
 
         boolean lowTyre = false;
         for (int i = 0; i < 4; i++) {
@@ -180,12 +185,12 @@ public class LeftPanelView extends View {
         else if (car.charging) words = "En charge";
         else if (car.autopilot) words = "Autopilot";
         else return;
-        if (lowTyre) Icons.warning(c, A + 14, 470, col, path, iconFill, iconStroke);
-        else if (car.charging) Icons.bolt(c, A + 14, 470, col, path, iconFill);
-        else Icons.autopilot(c, A + 14, 470, col, iconStroke);
+        if (lowTyre) Icons.warning(c, A + 14, WORDS_Y, col, path, iconFill, iconStroke);
+        else if (car.charging) Icons.bolt(c, A + 14, WORDS_Y, col, path, iconFill);
+        else Icons.autopilot(c, A + 14, WORDS_Y, col, iconStroke);
         label.setColor(col);
         label.setTextSize(22);
-        c.drawText(words, A + 42, 478, label);
+        c.drawText(words, A + 42, WORDS_Y + 8, label);
     }
 
     private void telltale(Canvas c, int which, float x, float y) {
