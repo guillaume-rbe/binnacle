@@ -30,7 +30,7 @@ interface ICarPlayEmbed {
      * area the video view is larger than the client's view and must be clipped by it; what 4 =
      * now playing (arg1 1 = something, 0 = nothing; data "title", "artist", "album", "app",
      * long "duration" / "position" ms, boolean "playing" / "controls", int "artId", byte[] "art"
-     * = a JPEG cover of at most 256 px, only when new to this listener). Controls go back as
+     * = a square JPEG cover of at most 448 px, only when new to this listener). Controls go back as
      * media keys through sendKey; what 5 = the route the iPhone is guiding to (arg1 1 = a route,
      * 0 = none; data long "distance" metres left, and when known long "remaining" seconds left,
      * long "eta" seconds since 1970, string "destination"), sent when it changes. Only with

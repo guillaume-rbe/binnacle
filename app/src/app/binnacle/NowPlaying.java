@@ -12,7 +12,7 @@ final class NowPlaying {
     final long durationMs;
     final boolean playing, controls;
     final int artId;
-    /** The cover (at most 256 px), or null until the iPhone has sent it. */
+    /** The cover (square, at most 448 px), or null until the iPhone has sent it. */
     final Bitmap art;
     private final long positionMs, atMs;
 

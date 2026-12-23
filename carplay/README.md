@@ -79,6 +79,8 @@
 > - Wireless bring-up waits up to 15 s for Android Bluetooth to come back on after the car's sleep,
 >   and calls an iPhone that didn't answer a second time, with the hotspot still up, instead of
 >   tearing the hotspot down and starting over (`WirelessBringUp`, guillaume-rbe)
+> - Now playing covers go to the dash square and at up to 448 px (256 before); one that isn't square
+>   (a video thumbnail) is cropped to its middle instead of squashed (`CoverPlan`, guillaume-rbe)
 > - One-finger edge swipe opens settings by default (a three-finger swipe is hard behind a
 >   steering wheel)
 > - Native I2C library built with CMake, so the project builds from a path with spaces

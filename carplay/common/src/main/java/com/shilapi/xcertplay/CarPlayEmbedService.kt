@@ -319,7 +319,7 @@ class CarPlayEmbedService : Service() {
      * What the iPhone is playing, for the client's own card: what 4, arg1 1 = playing something
      * (data: "title", "artist", "album", "app", long "duration" and "position" in ms, "playing",
      * "controls", int "artId" and, when the cover is new to this client, byte[] "art", a JPEG of
-     * at most 256 px), arg1 0 = nothing. Play/pause, next and previous go back as media keys
+     * at most 448 px, square), arg1 0 = nothing. Play/pause, next and previous go back as media keys
      * through sendKey, like the steering wheel's.
      */
     private fun publishNowPlaying() {
@@ -391,24 +391,27 @@ class CarPlayEmbedService : Service() {
         }
     }
 
-    /** The iPhone's cover scaled to fit 256 px and re-encoded, so it stays well inside a binder call. */
+    /** The iPhone's cover as [CoverPlan] cuts it, re-encoded, so it stays well inside a binder call. */
     private fun smallCover(data: ByteArray): ByteArray? = runCatching {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= COVER_PX && bounds.outHeight / (sample * 2) >= COVER_PX) sample *= 2
+        val plan = CoverPlan.of(bounds.outWidth, bounds.outHeight) ?: return@runCatching null
         val decoded = android.graphics.BitmapFactory.decodeByteArray(
-            data, 0, data.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+            data, 0, data.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = plan.sample },
         ) ?: return@runCatching null
-        val scale = minOf(1f, COVER_PX.toFloat() / maxOf(decoded.width, decoded.height))
-        val bitmap = if (scale < 1f) {
-            android.graphics.Bitmap.createScaledBitmap(
-                decoded, Math.round(decoded.width * scale), Math.round(decoded.height * scale), true,
-            ).also { if (it !== decoded) decoded.recycle() }
-        } else decoded
+        // the decoder rounds a sampled size its own way: stay inside what it gave
+        val side = minOf(plan.side / plan.sample, decoded.width, decoded.height)
+        val left = (plan.left / plan.sample).coerceAtMost(decoded.width - side)
+        val top = (plan.top / plan.sample).coerceAtMost(decoded.height - side)
+        val scale = plan.out.toFloat() / side
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            decoded, left, top, side, side, android.graphics.Matrix().apply { setScale(scale, scale) }, true,
+        )
+        if (bitmap !== decoded) decoded.recycle()
         val out = java.io.ByteArrayOutputStream()
-        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, COVER_QUALITY, out)
         bitmap.recycle()
+        Log.i(TAG, "cover ${bounds.outWidth}x${bounds.outHeight} sent as ${plan.out} px, ${out.size()} bytes")
         out.toByteArray()
     }.getOrNull()
 
@@ -488,7 +491,7 @@ class CarPlayEmbedService : Service() {
         const val MSG_NOW_PLAYING = 4
         const val MSG_ROUTE = 5
         const val MSG_PICTURE = 6
-        private const val COVER_PX = 256
+        private const val COVER_QUALITY = 92
         private const val MAX_SIZE = 8192
         private const val MAX_DECLARED_SIZES = 4
         const val STATE_IDLE = 0

@@ -20,6 +20,9 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   Wi-Fi, voyait le Bluetooth encore coupé, démontait tout et recommençait. Il l'attend maintenant
   (15 s au plus) avec le Wi-Fi déjà prêt, et rappelle l'iPhone une 2e fois 1 s après un appel manqué
   avant de tout reconstruire. Pas encore essayé dans la voiture.
+- **Pochette plus nette** (CarPlay 1.4.33, `CoverPlan`) : envoyée au dash en 448 px (256 avant) et
+  moins compressée ; une image qui n'est pas carrée (clips YouTube Music) est recadrée au milieu au
+  lieu d'être écrasée.
 - **Aucune notification du téléphone** sur l'écran (`PhoneAlerts` jamais démarré, réglage retiré).
 - **Bouton CarPlay du dock** dessiné comme les autres : plus de fond ni de contour vert, pictogramme
   toujours en couleur.
