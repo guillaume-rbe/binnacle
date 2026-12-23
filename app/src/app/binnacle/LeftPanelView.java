@@ -22,8 +22,13 @@ import android.view.View;
  * of the 1920x720 design; sizes are design px.
  */
 public class LeftPanelView extends View {
-    /** This view's width; the glass alone, and with CarPlay's bar; and the inner margins. */
-    static final float W = 506, GLASS = 400, A = 36, B = 364;
+    /**
+     * This view's width (the glass with CarPlay's bar), the glass alone, and the inner margins. The bar
+     * was measured on a photo of the owner's screen (23 Dec): it starts 22 px into the area CarPlay is
+     * given and is 128 px wide, top to bottom. BAR_AREA is where that area starts, so the bar lies
+     * between the hairline and the glass's edge with the same gap on both sides.
+     */
+    static final float W = 548, GLASS = 400, BAR_AREA = 388, A = 36, B = 364;
     /** Digit height over text size (Roboto Condensed Bold), to centre digits on a height. */
     private static final float CAP = 0.711f;
     private static final float SIGN_X = B - 48;
@@ -139,7 +144,7 @@ public class LeftPanelView extends View {
                 c.drawCircle(0, 0, 34, gearLight);
                 c.restore();
             }
-            gearP.setColor(in ? Style.ACCENT : Style.light ? 0xff9aa5b3 : 0xff6f7b8b);
+            gearP.setColor(in ? Style.ACCENT : Style.light ? 0xff7d899a : 0xff94a0b0);
             c.drawText(String.valueOf(g[i]), x, cy + gearP.getTextSize() * CAP / 2, gearP);
         }
     }

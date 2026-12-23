@@ -34,7 +34,9 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   - *Droite* (`RightPanelView`, `SwipeCard`) : heure, température, musique (pochette, position, précédent /
     pause / suivant) ou trajet, conso en **kWh/100 km**, boutons CarPlay / Caméra / Applis.
   - *Barre d'icônes CarPlay* : l'iPhone la dessine dans la zone libre qu'on lui donne, contre le panneau de
-    gauche, dont le verre l'entoure (`noteCarPlaySizes`, `ICarPlayEmbed.setSafeArea`, API 7).
+    gauche, dont le verre l'entoure (`noteCarPlaySizes`, `ICarPlayEmbed.setSafeArea`, API 7). Mesurée sur
+    une photo de mon écran (Waze, ancien affichage) : à gauche, 22 px après le bord, 128 px de large
+    (`LeftPanelView.BAR_AREA`, `W`) ; corrigé en 1.1.1, avec des gris plus clairs (illisibles au soleil).
   - *Carte seule* (Display → Carte seule, **désactivée** par défaut) : le bouton CarPlay passe aussi par
     l'écran « compteurs » de l'iPhone (`attachMap`), carte sans icônes ; un appui sur la carte ramène tout
     CarPlay. Waze n'y met ni alertes ni prochain virage.
@@ -54,7 +56,8 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   `a007-backup/cle-signature-binnacle/`. Ne jamais la publier. Les applis signées par lotech ont dû
   être désinstallées une fois (Binnacle `com.xbs.launcher` et CarPlay `com.shilapi.xcertplay`).
 - Versions : `1.0.1-g1` (versionCode 29) pour le premier build du fork ; `1.0.1-g2` (30) : images
-  de voiture depuis ce fork ; `1.1.0` (31) : nouvel affichage, avec CarPlay 1.4.33 et Ruban LED 1.1.
+  de voiture depuis ce fork ; `1.1.0` (31) : nouvel affichage, avec CarPlay 1.4.33 et Ruban LED 1.1 ;
+  `1.1.1` (32) : barre d'icônes CarPlay à sa vraie taille, gris lisibles au soleil.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build

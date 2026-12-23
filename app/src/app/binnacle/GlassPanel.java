@@ -14,7 +14,7 @@ import android.graphics.Shader;
 final class GlassPanel {
     static final float TOP = 24, BOTTOM = 696, RADIUS = 32;
     /** Secondary text on the glass: lighter than MUTED, which the map behind would eat. */
-    static int soft() { return Style.light ? Style.MUTED : 0xffaeb9c7; }
+    static int soft() { return Style.light ? Style.MUTED : 0xffc3ccd8; }
     /** Past this x the glass is only a hint: CarPlay's own icons are under it and must stay bright. */
     private float clearFrom = Float.MAX_VALUE;
     private final float left;

@@ -6,7 +6,7 @@
 
 <p align="center">A <strong>read-only</strong> replacement dash for the Carview / ZIQI "A007" 10.25" Tesla Model 3/Y Android cluster (also sold as Hansshow, Tesery, VJOYCAR and Satonic).</p>
 
-## Le tableau de bord de ce fork (1.1.0)
+## Le tableau de bord de ce fork (1.1.1)
 
 Rendu par le vrai code de l'appli, avec des données inventées ; la carte CarPlay est un dessin.
 
@@ -17,6 +17,8 @@ Rendu par le vrai code de l'appli, avec des données inventées ; la carte CarPl
 | ![Carte seule](docs/images/fork-1.1.0/3-carte-seule.png) | ![Sans CarPlay](docs/images/fork-1.1.0/4-sans-carplay.png) |
 | **Garé, en charge** | **Musique, CarPlay masqué** |
 | ![Garé](docs/images/fork-1.1.0/5-gare.png) | ![Musique](docs/images/fork-1.1.0/6-autoroute.png) |
+| **De jour, avec CarPlay** | **De jour, au-dessus de la limite** |
+| ![Jour](docs/images/fork-1.1.0/7-jour-carplay.png) | ![Jour, sans CarPlay](docs/images/fork-1.1.0/9-jour-sans-carplay.png) |
 
 Détails et réglages : [docs/MA-VOITURE.md](docs/MA-VOITURE.md).
 

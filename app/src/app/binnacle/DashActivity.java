@@ -536,7 +536,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         boolean map = app.prefs().getBoolean(MAP_KEY, false);
         float k = h / Style.DESIGN_H;
         // CarPlay keeps its icon bar and cards in here; the left edge is where the glass takes the bar in
-        int l = Math.round((24 + LeftPanelView.GLASS) * k) & ~1, r = w - (Math.round(436 * k) & ~1);
+        int l = Math.round((24 + LeftPanelView.BAR_AREA) * k) & ~1, r = w - (Math.round(436 * k) & ~1);
         int[] sizes = {w, h, w, h - FULL_TRIM, l, r, map ? 1 : 0};
         if (java.util.Arrays.equals(sizes, declaredSizes)) return;
         declaredSizes = sizes;
