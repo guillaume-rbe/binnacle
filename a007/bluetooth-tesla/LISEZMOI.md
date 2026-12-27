@@ -56,6 +56,24 @@ dans le Bluetooth de l'écran (Paramètres Android), puis reconnecter `tesla-scr
 - La musique passera aussi par ce Bluetooth. Pas de son : regarder d'abord la source Bluetooth choisie dans la Tesla.
 - Un appel commencé alors que la Tesla n'est pas connectée à l'écran reste sur l'écran jusqu'au bout.
 
+## Pendant un appel : qui affiche quoi
+
+- **Écran A007** : la navigation. Binnacle et CarPlay ne changent rien à l'affichage ; c'est l'iPhone qui dessine, et il peut
+  montrer un bandeau ou sa page d'appel. Si elle couvre la carte : toucher l'icône de Waze dans la barre CarPlay.
+- **Tesla** : le son et le micro ; avec `nom-oui`, aussi le nom de l'appelant et les boutons.
+
+## Problèmes possibles
+
+| Ce qu'on voit | Cause probable | Quoi faire |
+|---|---|---|
+| Raccrocher sur la Tesla ne termine pas l'appel, le son revient sur l'écran | sans `nom-oui`, la Tesla ne ferme que la liaison audio | raccrocher dans CarPlay ; puis `nom-oui` |
+| On n'entend plus la voix de Waze pendant un appel | en mains libres, le Bluetooth musique est suspendu ; la voix sort sans doute de l'écran | suivre la carte ; à vérifier en voiture |
+| Au réveil, la Tesla a pris l'iPhone au lieu de l'écran | l'écran coupe son Bluetooth en veille | Tesla : iPhone sans connexion automatique ; Binnacle → Applis → Unit → *Keep Bluetooth on while the car sleeps* |
+| Musique muette | CarPlay la retient tant que la Tesla n'est pas connectée à l'écran | choisir l'écran dans le Bluetooth de la Tesla |
+| Musique trop forte ou trop faible | elle ne passe plus par `tesla-screen-bt-107d` | Binnacle → Display → Start-up volume |
+| L'écran s'éteint pendant un appel | sécurité du firmware, seulement avec `nom-oui` | `nom-non` |
+| Son haché | Wi-Fi de CarPlay, ruban LED et Bluetooth partagent la radio | éteindre le ruban pour comparer, garder le `journal` |
+
 ## Ce qui a été essayé, et ce qui ne l'a pas été
 
 Le 27/12/2026, sur FORGE. **Rien n'a encore été essayé sur l'écran ni dans la voiture.**
