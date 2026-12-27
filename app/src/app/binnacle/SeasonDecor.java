@@ -168,7 +168,7 @@ final class SeasonDecor {
             case Season.WINTER: snow(c, pw, 1, r); break;
             case Season.CHRISTMAS: lights(c, pw); snow(c, pw, 0.8f, r); break;
             case Season.NEW_YEAR: rim(c, pw, Style.light ? 0xffb8862a : 0xffffd27a); break;
-            case Season.SUMMER: rim(c, pw, Style.light ? 0xffe09a2c : 0xffffc56b); umbrellas(c); break;
+            case Season.SUMMER: rim(c, pw, Style.light ? 0xffe09a2c : 0xffffc56b); fronds(c); break;
             case Season.BASTILLE: tricolour(c, pw); break;
             case Season.SPRING: branch(c, pw); break;
             case Season.EASTER:
@@ -334,56 +334,85 @@ final class SeasonDecor {
         }
     }
 
-    private static final int[][] PAPER = {{0xffff4f7b, 0xffffd35c}, {0xff18b7c9, 0xfffff0dc}, {0xffff8a3d, 0xfffff0dc}, {0xff8a5be0, 0xffff9ecb}, {0xff3fbf6b, 0xffffe37a}};
-
-    /** Cocktail umbrellas gathered on the outer corner, smaller along the top and down the side. */
-    private static void umbrellas(Canvas c) {
-        float[][] q = {{172, 21, 12, 0.5f, 0.8f, 4}, {138, 17, 17, -0.3f, 0.75f, 1}, {-9, 176, 11, 0.4f, 0.8f, 4}, {-7, 140, 15, 1.2f, 0.75f, 3},
-                {98, 16, 22, 0.35f, 0.82f, 3}, {-6, 98, 20, -0.5f, 0.82f, 2}, {54, 15, 28, -0.25f, 0.85f, 1}, {4, 34, 38, 0.9f, 0.9f, 0}};
-        for (float[] v : q) umbrella(c, v[0], v[1], v[2], v[3], v[4], (int) v[5]);
+    /** Wide palm leaves and two hibiscus over the outer corner. */
+    private static void fronds(Canvas c) {
+        blade(c, -18, 6, 120, -4, 262, 30, 27, 0xff34a56e, 0xff17694a);
+        blade(c, -18, 6, -10, 110, -2, 262, 24, 0xff34a56e, 0xff17694a);
+        blade(c, -18, 4, 70, 4, 158, 44, 26, 0xff57d391, 0xff1f8a5a);
+        blade(c, -20, 6, 6, 70, 8, 160, 24, 0xff57d391, 0xff1f8a5a);
+        hibiscus(c, 6, 28, 21, 0.2f);
+        hibiscus(c, 44, 17, 14, 1.1f);
     }
 
-    /** A paper umbrella from above, leaning: its stick, the folds, the printed ring and the bead on top. */
-    private static void umbrella(Canvas c, float x, float y, float s, float rot, float lean, int k) {
-        c.save();
-        c.translate(x, y);
-        c.rotate((float) Math.toDegrees(rot));
-        c.scale(s, s);
-        c.drawLine(0, 0, 0, 1.55f, Style.stroke(0xffd9b27a, 0.075f));
-        c.scale(1, lean);
-        int n = 12;
-        Path edge = new Path();
+    /** One wide palm leaf, notched underneath, from its stalk by a control point to its tip. */
+    private static void blade(Canvas c, float x0, float y0, float x1, float y1, float x2, float y2, float wide, int from, int to) {
+        int n = 16;
+        float[] x = new float[n + 1], y = new float[n + 1], nx = new float[n + 1], ny = new float[n + 1], k = new float[n + 1];
+        float turn = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0) >= 0 ? 1 : -1;      // the notches hang on the inside of the bend
         for (int i = 0; i <= n; i++) {
-            double a = i * 2 * Math.PI / n, mid = a - Math.PI / n;
-            float ex = (float) Math.cos(a), ey = (float) Math.sin(a);
-            if (i == 0) edge.moveTo(ex, ey); else edge.quadTo((float) Math.cos(mid) * 0.95f, (float) Math.sin(mid) * 0.95f, ex, ey);
+            float t = i / (float) n, v = 1 - t;
+            x[i] = v * v * x0 + 2 * v * t * x1 + t * t * x2;
+            y[i] = v * v * y0 + 2 * v * t * y1 + t * t * y2;
+            float dx = 2 * v * (x1 - x0) + 2 * t * (x2 - x1), dy = 2 * v * (y1 - y0) + 2 * t * (y2 - y1), d = Math.max(0.01f, (float) Math.hypot(dx, dy));
+            nx[i] = -dy / d * turn;
+            ny[i] = dx / d * turn;
+            k[i] = wide * (float) Math.pow(Math.sin(Math.PI * (0.06 + 0.94 * t)), 0.65);
         }
-        edge.close();
-        c.drawPath(edge, Style.fill(PAPER[k][0]));
-        c.save();
-        c.clipPath(edge);
-        for (int i = 0; i < n; i++) {
-            double a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n;
+        Path p = new Path();
+        p.moveTo(x0, y0);
+        for (int i = 1; i <= n; i++) p.lineTo(x[i] - nx[i] * k[i] * 0.42f, y[i] - ny[i] * k[i] * 0.42f);
+        p.lineTo(x2, y2);
+        for (int i = n - 1; i > 0; i--) {
+            float m = i % 2 == 0 ? 0.28f : 1;
+            int a = i % 2 == 0 ? i : Math.min(n, i + 1);                                // the points lean towards the tip
+            p.lineTo(x[a] + nx[i] * k[i] * m, y[a] + ny[i] * k[i] * m);
+        }
+        p.close();
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setShader(new LinearGradient(x0, y0, x2 + 0.1f, y2, to, from, Shader.TileMode.CLAMP));
+        c.drawPath(p, f);
+        Path rib = new Path();
+        rib.moveTo(x0, y0); rib.quadTo(x1, y1, x2, y2);
+        c.drawPath(rib, Style.stroke(0x80e9ffd0, Math.max(1.2f, wide * 0.07f)));
+    }
+
+    private static void hibiscus(Canvas c, float x, float y, float s, float rot) {
+        for (int k = 0; k < 5; k++) {
+            double a = rot + k * Math.PI * 2 / 5;
             Path p = new Path();
-            p.moveTo(0, 0); p.lineTo(1.1f * (float) Math.cos(a), 1.1f * (float) Math.sin(a)); p.lineTo(1.1f * (float) Math.cos(b), 1.1f * (float) Math.sin(b)); p.close();
-            if (i % 2 == 0) c.drawPath(p, Style.fill(0x24000000));                        // the folds catch the light one in two
+            p.moveTo(0, 1); p.cubicTo(-1.1f, 0.4f, -1, -0.9f, 0, -1); p.cubicTo(1, -0.9f, 1.1f, 0.4f, 0, 1); p.close();
+            shape(c, p, x + (float) Math.sin(a) * s * 0.55f, y - (float) Math.cos(a) * s * 0.55f, s * 0.55f, (float) a, 1, k % 2 == 0 ? 0xffff7f9f : 0xffff6a8e, 0xffd92f66);
         }
-        c.drawCircle(0, 0, 0.8f, Style.stroke(PAPER[k][1], 0.13f));
-        c.drawCircle(0, 0, 0.3f, Style.fill(PAPER[k][1]));
-        for (int i = 0; i < 6; i++) {                                                    // little printed flowers
-            double a = i * Math.PI / 3 + 0.26;
-            float fx = 0.54f * (float) Math.cos(a), fy = 0.54f * (float) Math.sin(a);
-            for (int q = 0; q < 5; q++) c.drawCircle(fx + 0.06f * (float) Math.cos(q * 1.257), fy + 0.06f * (float) Math.sin(q * 1.257), 0.045f, Style.fill(PAPER[k][1]));
+        c.drawCircle(x, y, s * 0.17f, Style.fill(0xff9c1f4a));
+        float ex = x + s * 0.5f * (float) Math.cos(rot - 0.9f), ey = y + s * 0.5f * (float) Math.sin(rot - 0.9f);
+        c.drawLine(x, y, ex, ey, Style.stroke(0xffffd35c, s * 0.09f));
+        c.drawCircle(ex, ey, s * 0.09f, Style.fill(0xffffe88a));
+    }
+
+    /** One frond, from its stalk by a control point to its tip: a rib and its leaflets. */
+    private static void frond(Canvas c, float x0, float y0, float x1, float y1, float x2, float y2, float len, int col, int deep) {
+        Path rib = new Path();
+        rib.moveTo(x0, y0); rib.quadTo(x1, y1, x2, y2);
+        int n = Math.max(12, Math.round((float) Math.hypot(x2 - x0, y2 - y0) / 6));
+        for (int side = -1; side <= 1; side += 2) {
+            Paint f = Style.fill(side < 0 ? col : deep);
+            for (int i = 1; i <= n; i++) {
+                float t = i / (float) n, v = 1 - t;
+                float x = v * v * x0 + 2 * v * t * x1 + t * t * x2, y = v * v * y0 + 2 * v * t * y1 + t * t * y2;
+                float dx = 2 * v * (x1 - x0) + 2 * t * (x2 - x1), dy = 2 * v * (y1 - y0) + 2 * t * (y2 - y1), d = Math.max(0.01f, (float) Math.hypot(dx, dy));
+                dx /= d; dy /= d;
+                float l = len * (float) Math.pow(Math.sin(Math.PI * (0.14 + 0.8 * t)), 0.7);
+                float ex = x + (dx * 0.75f - dy * side * 0.66f) * l, ey = y + (dy * 0.75f + dx * side * 0.66f) * l + l * 0.16f;
+                float wide = len * 0.085f;
+                Path q = new Path();
+                q.moveTo(x - dx * wide, y - dy * wide);
+                q.quadTo((x + ex) / 2 + dx * wide, (y + ey) / 2 + dy * wide - l * 0.06f, ex, ey);
+                q.quadTo((x + ex) / 2 - dx * wide * 1.4f, (y + ey) / 2 - dy * wide * 1.4f, x + dx * wide, y + dy * wide);
+                q.close();
+                c.drawPath(q, f);
+            }
         }
-        Paint light = new Paint();
-        light.setShader(new LinearGradient(-0.8f, -0.9f, 0.8f, 0.9f, 0x4dffffff, 0x4d10061c, Shader.TileMode.CLAMP));
-        c.drawRect(-1.1f, -1.1f, 1.1f, 1.1f, light);
-        c.restore();
-        Paint rib = Style.stroke(0x4d5a2a1a, 0.022f);
-        for (int i = 0; i < n; i++) { double a = i * 2 * Math.PI / n; c.drawLine(0, 0, (float) Math.cos(a), (float) Math.sin(a), rib); }
-        c.drawCircle(0, 0, 0.1f, Style.fill(0xffc98d4e));
-        c.drawCircle(-0.02f, -0.03f, 0.045f, Style.fill(0xffffe2b0));
-        c.restore();
+        c.drawPath(rib, Style.stroke(blend(col, 0xffe8e6a0, 0.35f), Math.max(1.2f, len * 0.055f)));
     }
 
     private static void web(Canvas c) {
@@ -1016,10 +1045,13 @@ final class SeasonDecor {
             if (side == 1) { c.translate(w, 0); c.scale(-1, 1); }
             switch (t) {
                 case Season.SUMMER:
-                    umbrella(c, 60, 66, 92, 2.5f, 0.86f, side == 0 ? 0 : 1);
-                    umbrella(c, 176, 40, 56, -2.7f, 0.82f, side == 0 ? 2 : 3);
-                    umbrella(c, 34, 208, 46, 2.2f, 0.82f, side == 0 ? 3 : 4);
-                    if (side == 1 && parked) parasol(c, 112, 618, 100);
+                    if (side == 0 || !parked) {
+                        palm(c, 52, ground, 150, side == 0 ? 150 : 190, side == 0 ? 172 : 140);
+                        palm(c, 14, ground + 14, 40, side == 0 ? 262 : 280, 112);
+                    } else {
+                        palm(c, 40, 470, 96, 170, 140);
+                        parasol(c, 112, 618, 100);
+                    }
                     break;
                 case Season.WINTER: case Season.CHRISTMAS:
                     fir(c, 128, ground - 16, side == 0 ? 190 : 160, t == Season.CHRISTMAS && side == 1, r);
@@ -1112,6 +1144,34 @@ final class SeasonDecor {
                 x += bw;
             }
         }
+    }
+
+    private static void palm(Canvas c, float bx, float by, float tx, float ty, float size) {
+        float mx = bx + (tx - bx) * 0.12f, my = by + (ty - by) * 0.55f;
+        Paint wood = Style.stroke(0, 1);
+        wood.setStrokeCap(Paint.Cap.BUTT);
+        int n = 44;
+        float px = bx, py = by;
+        for (int i = 1; i <= n; i++) {                      // ringed trunk, thinner towards the top
+            float q = i / (float) n, v = 1 - q;
+            float x = v * v * bx + 2 * v * q * mx + q * q * tx, y = v * v * by + 2 * v * q * my + q * q * ty;
+            wood.setStrokeWidth(size * (0.125f - 0.06f * q) * (i % 2 == 0 ? 1 : 0.9f));
+            wood.setColor(i % 2 == 0 ? 0xff8a6446 : 0xff6d4c36);
+            c.drawLine(px, py, x + (x - px) * 0.08f, y + (y - py) * 0.08f, wood);
+            px = x;
+            py = y;
+        }
+        // angle, length and droop of each frond, the back ones first
+        float[][] f = {{-2.85f, 0.95f, 0.5f}, {-0.3f, 0.95f, 0.5f}, {-2.1f, 0.85f, 0.35f}, {-1.05f, 0.85f, 0.35f}, {-1.57f, 0.72f, 0.12f}, {-3.3f, 0.85f, 0.62f}, {0.16f, 0.85f, 0.62f}, {-2.5f, 1, 0.55f}, {-0.65f, 1, 0.55f}};
+        for (int i = 0; i < f.length; i++) {
+            float cos = (float) Math.cos(f[i][0]), sin = (float) Math.sin(f[i][0]), l = size * f[i][1];
+            boolean near = i > 4;
+            frond(c, tx, ty, tx + cos * l * 0.62f, ty + sin * l * 0.62f - l * 0.16f, tx + cos * l, ty + sin * l * 0.6f + l * f[i][2], size * 0.2f,
+                    near ? 0xff3fa679 : 0xff2a8460, near ? 0xff237a58 : 0xff175640);
+        }
+        Paint nut = Style.fill(0xff6d4a30);
+        c.drawCircle(tx - size * 0.05f, ty + size * 0.06f, size * 0.052f, nut);
+        c.drawCircle(tx + size * 0.06f, ty + size * 0.07f, size * 0.052f, nut);
     }
 
     /** A leaning beach umbrella, its foot in the sand. */
