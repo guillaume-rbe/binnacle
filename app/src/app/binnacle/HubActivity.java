@@ -277,6 +277,9 @@ public class HubActivity extends Activity {
                             new String[]{"auto", "light", "dark"}, new String[]{"Auto", "Light", "Dark"}),
                     choiceCard("Text size", null, "text_size", "100",
                             new String[]{"100", "115", "130"}, new String[]{"100%", "115%", "130%"}),
+                    choiceCard("Décor de saison", "Neige, feuilles, Noël, Halloween… Animé à l'arrêt, figé en roulant. Discret : le bord des panneaux seulement",
+                            SeasonDecor.KEY, SeasonDecor.DEFAULT,
+                            new String[]{SeasonDecor.OFF, SeasonDecor.EDGES, SeasonDecor.FULL}, new String[]{"Off", "Discret", "Complet"}),
                     choiceCard("Menu side", null, "menu_side", "right",
                             new String[]{"left", "right"}, new String[]{"Left", "Right"}),
                     // the stock CarPlay layout only matters for ZLink: Binnacle's CarPlay draws in the

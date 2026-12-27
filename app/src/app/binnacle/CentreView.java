@@ -109,6 +109,10 @@ public class CentreView extends View {
     private float travel;          // metres of road travelled, drives the dash phase
     private long lastFrameMs;
 
+    /** The season's decor behind the car, parked or driving, or null (DashActivity). */
+    private SeasonDecor season;
+    void setSeason(SeasonDecor s) { season = s; }
+
     /** CarPlay covers the centre window (DashActivity): the scene isn't drawn or animated. */
     private boolean covered;
 
@@ -394,6 +398,7 @@ public class CentreView extends View {
         if (a != null && a.src != null && a.side != null) {
             parkRect(carRect);
             drawGround(c, carRect, 1f);
+            if (season != null && season.scene(c, hud, false)) postInvalidateDelayed(SeasonDecor.FRAME_MS);
             if (doorScene.draw(c, a, car.doors, carRect)) postInvalidateOnAnimation();
             lights.setModelY(app.modelY());
             lights.drawParked(c, doorScene.view(), carRect, car);
@@ -459,6 +464,7 @@ public class CentreView extends View {
         }
         int layer = k < 1 ? c.saveLayerAlpha(full, Math.round(255 * k)) : -1;
         c.drawRect(full, sky);
+        if (season != null && season.scene(c, hud, true)) postInvalidateDelayed(SeasonDecor.FRAME_MS);
 
         // road surface: trapezoid 68% wide, top 44-56%, with feathered sides: wider copies drawn
         // outermost first, each alpha chosen so the coverage ramps evenly up to the solid road

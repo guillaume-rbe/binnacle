@@ -58,6 +58,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private RightPanelView right;
     private int focus = -1;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private SeasonDecor season;
     private final Runnable clearFocus = new Runnable() {
         @Override public void run() { setFocus(-1); }   // the dock times out: the wheel goes back to CarPlay
     };
@@ -80,6 +81,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         });
         centre = new CentreView(this, app);
         right = new RightPanelView(this, app);
+        season = new SeasonDecor(this, app);
+        centre.setSeason(season);
         right.setDockListener(this);
         right.card.setPlayer(cardCarPlay);
         camera = new CameraPane(this, new CameraPane.Listener() {
@@ -141,6 +144,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 banner.layout(0, 0, w, h);
                 left.layout(edge, 0, edge + Math.round(LeftPanelView.W * k), h);
                 right.layout(w - Math.round(RightPanelView.W * k), 0, w, h);
+                season.edges.layout(0, 0, w, h);
                 noteCarPlaySizes();   // declared before CarPlay is first shown
             }
         };
@@ -159,6 +163,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre.attentionOverlay);   // Autopilot asking for the wheel; it only draws, touches go through
         centreFrame.addView(left);
         centreFrame.addView(right);
+        centreFrame.addView(season.edges);   // the season on the panels' top edge; it only draws, touches go through
         root = new FrameLayout(this);
         root.setBackgroundColor(Style.BG);
         root.addView(centreFrame, new FrameLayout.LayoutParams(-1, -1));
@@ -555,6 +560,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         boolean all = carplayMode == CARPLAY_CENTRE && !mapOnly && !camera.isRunning();
         left.setCarPlayBar(all);
         right.setCarPlayShown(all);
+        season.setCarPlayBar(all);
+        season.setOverMap(carplayMode == CARPLAY_CENTRE && !camera.isRunning());
     }
 
     private void setMapOnly(boolean on) {
@@ -582,6 +589,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         boolean full = mode == CARPLAY_FULL;
         left.setVisibility(full ? View.GONE : View.VISIBLE);
         right.setVisibility(full ? View.GONE : View.VISIBLE);
+        season.edges.setVisibility(full ? View.GONE : View.VISIBLE);
         carplay.setVisibility(mode == CARPLAY_OFF ? View.GONE : View.VISIBLE);
         centre.setCovered(mode != CARPLAY_OFF);   // the scene under CarPlay stops drawing (audit D9)
         if (mode != CARPLAY_CENTRE) setMapOnly(false);
@@ -723,6 +731,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     @Override protected void onResume() {
         super.onResume();
         noteCarPlaySizes();     // back from Settings: the map-only switch may have changed
+        season.refresh();       // the switch, or the day
+        centre.invalidate();
         firstStartQuestions();
         resumed = true;
         app.setDashResumed(true);
@@ -974,6 +984,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
         if (code == DashApp.STRIP_CONTROLS_CHANGED) { right.invalidate(); return; }
         refreshTurn();
+        season.carChanged();
         switch (code) {
             case 10:
                 followFrontCam();                  // speed: close the camera once past CAMERA_OFF_KMH

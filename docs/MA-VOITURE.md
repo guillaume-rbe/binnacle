@@ -76,7 +76,14 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   (33) : rapports et batterie au-dessus de la vitesse, alerte Autopilot en lueur sur les deux côtés, kilométrage
   masqué pendant les radars ; `1.1.4` (35), avec CarPlay 1.4.34 : l'écran s'appelle « Batmobile » (Bluetooth et iPhone), réglage
   *Name the dash Batmobile* d'Unit setup ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
-  pneus en bar par défaut.
+  pneus en bar par défaut ; `1.1.5` (36) : décors de saison.
+- **Décors de saison** (`Season` pour les dates, `SeasonDecor` pour le dessin ; Réglages → Display →
+  *Décor de saison* : Off / Discret / Complet, Complet par défaut). Sans Internet, la date suffit.
+  Visibles à l'arrêt et en roulant, mais **animés seulement à l'arrêt** (comme les animations du
+  ruban), et figés après 5 min d'arrêt. Sur la carte CarPlay, rien d'autre que le bord des panneaux
+  en roulant. Hiver, printemps, été, automne ; Noël et Halloween tout le mois ; Nouvel an 31/12-3/01 ;
+  Saint-Valentin 8-14/02 ; 1er avril ; Pâques (la semaine d'avant jusqu'au lundi) ; 1er mai ;
+  Fête de la musique 21/06 ; 14 Juillet 13-14/07.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build
