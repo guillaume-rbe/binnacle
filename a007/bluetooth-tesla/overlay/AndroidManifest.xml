@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mêmes nom de paquet et réglages que l'overlay décrit par lotech dans docs/UNIT-CHANGES.md.
+     Non statique : posé dans /product il ne fait rien tant que « cmd overlay enable » ne l'active pas. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.binnacle.overlay.bluetooth"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29" />
+    <application android:label="Binnacle Bluetooth voiture" android:hasCode="false" />
+    <overlay android:targetPackage="com.android.bluetooth" android:priority="10" android:isStatic="false" />
+</manifest>

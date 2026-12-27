@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- L'écran joue le rôle du téléphone : musique (A2DP) et appels mains libres (HFP AG) vers la voiture. -->
+    <bool name="system_profile_supported_a2dp">true</bool>
+    <bool name="system_profile_supported_hs_hfp">true</bool>
+    <!-- Contacts : la voiture les demande après l'appairage. -->
+    <bool name="system_profile_supported_pbap">true</bool>
+    <bool name="system_profile_supported_pbapclient">true</bool>
+</resources>

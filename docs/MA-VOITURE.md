@@ -111,6 +111,12 @@ Relevé avec le journal de Ruban LED le 23 nov. 2026 (trajet de 16 h 17 à 16 h 
 | `/data/system/appPowerSaveConfig.xml` | `com.shilapi.xcertplay` et `app.rubanled` en `autolaunch="2" secondarylaunch="2"` | sinon le gestionnaire d'énergie bloque CarPlay et Ruban LED | remettre le fichier d'origine, redémarrer |
 | Applis en plus | Ruban LED (`app.rubanled`, dépôt `guillaume-rbe/ruban-led`), CarPlay de Binnacle (`com.shilapi.xcertplay`) | — | `adb uninstall <paquet>` |
 
+## Appels dans la Tesla en Bluetooth (préparé le 27 déc., pas encore essayé)
+
+Le son et le micro des appels passent par la voiture si l'écran est connecté à elle en mains libres (`BluetoothCallRoute`).
+Il manque pour cela le fichier `BinnacleBluetooth.apk` : `a007/bluetooth-tesla/LISEZMOI.md`. Commencer par `verifier` puis
+`essayer` (en mémoire, un redémarrage efface tout). L'anti-écho de l'écran n'est pas changé : celui de la voiture le remplace.
+
 ## Mes réglages
 
 - **Binnacle** : Model 3, conduite à gauche, CarPlay auto-connect *Show*, Start-up volume **75 %**,

@@ -40,4 +40,5 @@ dependencies {
     implementation libs.bouncycastle
     implementation libs.concentus
     testImplementation libs.junit
+    testImplementation libs.robolectric   // simulated Android for simulation/ (calls to the car)
 }
