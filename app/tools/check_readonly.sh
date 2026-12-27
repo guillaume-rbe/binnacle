@@ -302,10 +302,10 @@ K=src/app/binnacle/BluetoothKeepOn.java
 for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|Socket|Profile|LeScanner|LeAdvertiser)' src); do
   [ "$f" = "$B" ] || [ "$f" = "$P" ] || [ "$f" = "$K" ] || bad "Bluetooth used outside BluetoothName, PhoneAlerts and BluetoothKeepOn: $f"
 done
-grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
+grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "Batmobile";' "$B" && grep -qxF '    static final String OLD_NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
 [ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
     && grep -qxF '        String to = on ? NAME : FACTORY;' "$B" \
-    && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
+    && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now) && !OLD_NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
     && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
     || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
 # Repair Bluetooth to car: only Android's own make-visible prompt, for 120 s, only while Android Bluetooth is on

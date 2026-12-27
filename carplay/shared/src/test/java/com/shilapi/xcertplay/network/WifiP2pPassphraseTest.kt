@@ -61,7 +61,7 @@ class WifiP2pPassphraseTest {
     }
 
     @Test fun carPlayNameFollowsTheWifiChoice() {
-        assertEquals("Binnacle", accessoryNameFor(binnacleNames = true))
+        assertEquals("Batmobile", accessoryNameFor(binnacleNames = true))
         assertEquals("xcertplay", accessoryNameFor(binnacleNames = false))
     }
 
@@ -74,6 +74,7 @@ class WifiP2pPassphraseTest {
     fun namesFollowTheDashBluetoothName() {
         // an existing install moves to the Binnacle names once the dash's Bluetooth is "CarPlay"
         assertEquals("DIRECT-Binnacle-" to true, namesFollowingBluetooth("DIRECT-xcertplay", false, "CarPlay"))
+        assertEquals("DIRECT-Binnacle-" to true, namesFollowingBluetooth("DIRECT-xcertplay", false, "Batmobile"))
         // and back once it is "A007" again
         assertEquals("DIRECT-xcertplay" to false, namesFollowingBluetooth("DIRECT-Binnacle-", true, "A007"))
         // a new install (Binnacle names, not from following) keeps them with the factory name

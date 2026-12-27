@@ -34,7 +34,7 @@
 > - Keep the CarPlay session, and its audio, when an unrelated AirPlay client (e.g. a media server
 >   probing port 7000) disconnects
 > - Steering-wheel keys sent to CarPlay as knob and media controls
-> - Car-maker tile labelled "Binnacle" that returns to the head unit's home screen while CarPlay
+> - Car-maker tile labelled "Batmobile" that returns to the head unit's home screen while CarPlay
 >   keeps running
 > - Settings → Audio → *Tell the head unit about calls* (on by default): off, the CAN app is never
 >   told a call started (only the OFF that clears a stale call mode), for Tesla A007 dashes whose
@@ -124,13 +124,13 @@
 >   gets it over iAP2 each session as before, and the network name is unchanged
 > - New installs name the CarPlay Wi-Fi Direct network `DIRECT-Binnacle-xxxx` (the same 4 hex
 >   digits from the MFi certificate) instead of `DIRECT-xcertplayxxxx`, and the car shows as
->   "Binnacle" instead of "xcertplay" in the iPhone's CarPlay settings (iAP2 and AirPlay names; the
+>   "Batmobile" instead of "xcertplay" in the iPhone's CarPlay settings (iAP2 and AirPlay names; the
 >   wired-only pairing label stays xcertplay); an install set up by an
 >   earlier build (a saved passphrase, or updated in place) keeps the old names, so its iPhone still
 >   knows the network. The choice is saved once; to undo, revert this change and clear the CarPlay
 >   app's data (the iPhone then just joins the name it is told next session)
 > - An earlier install moves to the Binnacle names when the dash's Android Bluetooth is named
->   "CarPlay" (Binnacle's Unit setup: *Name devices naturally*), and back to the old names when it
+>   "Batmobile" (Binnacle's Unit setup: *Name the dash Batmobile*), and back to the old names when it
 >   is "A007" again; read at each session start, once the Binnacle dash has linked up with it. The
 >   iPhone then needs to forget the car and reconnect
 > - At most 8 saved AirPlay pairings (oldest dropped), since pair-setup uses a fixed PIN

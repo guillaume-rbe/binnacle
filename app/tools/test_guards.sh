@@ -171,10 +171,10 @@ edit "StartupVolume: MCU-report volume flag" StartupVolume.java 's|CAR_SERVICE_S
 edit "StartupVolume: flags from elsewhere"  StartupVolume.java 's|level, CAR_SERVICE_SET);|level, CAR_SERVICE_SET \| 0x4000);|' any
 edit "StartupVolume: audio HAL parameters" StartupVolume.java 's|        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, CAR_SERVICE_SET);|        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, CAR_SERVICE_SET);\n        audio.setParameters("x=1");|'
 evil "Bluetooth outside BluetoothName"    'android.bluetooth.BluetoothAdapter.getDefaultAdapter().setName("x");'
-edit "BluetoothName: another name"        BluetoothName.java 's|NAME = "CarPlay";|NAME = "Other";|' any
+edit "BluetoothName: another name"        BluetoothName.java 's| NAME = "Batmobile";| NAME = "Other";|' any
 edit "BluetoothName: name from the caller" BluetoothName.java 's|    static void set(boolean on) throws InterruptedException {|    static void rename(String n) { BluetoothAdapter.getDefaultAdapter().setName(n); }\n\n    static void set(boolean on) throws InterruptedException {|'
 edit "BluetoothName: turns Bluetooth off"  BluetoothName.java 's|        String to = on ? NAME : FACTORY;|        a.disable();\n        String to = on ? NAME : FACTORY;|'
-edit "BluetoothName: any name renamed"    BluetoothName.java 's|        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");||' any
+edit "BluetoothName: any name renamed"    BluetoothName.java 's|        if (!FACTORY.equals(now) && !NAME.equals(now) && !OLD_NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");||' any
 edit "BluetoothName: name reassigned"     BluetoothName.java 's|        if (!a.setName(to))|        to = NAME + FACTORY;\n        if (!a.setName(to))|' any
 edit "BluetoothName: turn-on request"     BluetoothName.java 's|BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)|BluetoothAdapter.ACTION_REQUEST_ENABLE)|' any
 edit "BluetoothName: visible for an hour"  BluetoothName.java 's|PAIR_SECONDS = 120;|PAIR_SECONDS = 3600;|' any

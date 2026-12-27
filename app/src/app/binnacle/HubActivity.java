@@ -1257,7 +1257,7 @@ public class HubActivity extends Activity {
         }, "local-shell").start();
     }
 
-    /** After Name devices naturally: an iPhone set up with the old CarPlay names needs to connect again. */
+    /** After Name the dash Batmobile: an iPhone set up with the old CarPlay names needs to connect again. */
     private void namesChanged() {
         BinnacleDialog.show(this, "Dash renamed",
                 "If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings and connect again.",

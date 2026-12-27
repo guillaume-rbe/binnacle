@@ -72,10 +72,10 @@ final class UnitSetup {
                 LocalShell.Command.STOCK_BT_OFF, LocalShell.Command.STOCK_BT_ON, true, false),
         /**
          * Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec).
-         * Binnacle's CarPlay follows it at its next session: "CarPlay" gives it the Binnacle names
+         * Binnacle's CarPlay follows it at its next session: "Batmobile" gives it the new names
          * (the car on the iPhone and its Wi-Fi), "A007" the old ones (owner, 3 Dec).
          */
-        BT_NAME("Name devices naturally", null, null, false, true),
+        BT_NAME("Name the dash Batmobile", null, null, false, true),
         /**
          * The unit's power manager lets CarPlay start in the background (the dash binds to it to
          * draw CarPlay and for auto-connect): its line in appPowerSaveConfig.xml (owner, 7 Dec; it
@@ -257,7 +257,7 @@ final class UnitSetup {
         if (ch == Change.BT_NAME) { BluetoothName.set(wantOn); return; }
         // Android Bluetooth going off: put its factory name back first, while it can still be
         // changed (with the radio off the Bluetooth name row isn't shown, so it couldn't be undone)
-        if (ch == Change.ANDROID_BT && !wantOn && BluetoothName.isOn()) BluetoothName.set(false);
+        if (ch == Change.ANDROID_BT && !wantOn && BluetoothName.applies()) BluetoothName.set(false);
         LocalShell.Command cmd = wantOn ? ch.on : ch.off;
         LocalShell.run(cmd);
     }

@@ -408,7 +408,7 @@ public final class SetupActivity extends Activity {
                         status.setText(failed.isEmpty() ? "Done." : "Done, except:");
                         for (String f : failed) more.addView(text(f, 15, Style.WARN));
                         if (needRestart) more.addView(text("Restart the unit to finish.", 17, Style.FG));
-                        // Name devices naturally: an iPhone set up with the old CarPlay names connects again
+                        // Name the dash Batmobile: an iPhone set up with the old CarPlay names connects again
                         if (todo.contains(UnitSetup.Change.BT_NAME) && failed.isEmpty())
                             more.addView(text("If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings.", 15, Style.MUTED));
                         more.addView(buttons(new String[]{"Next"}, new Runnable[]{new Runnable() { @Override public void run() { next(); } }}));

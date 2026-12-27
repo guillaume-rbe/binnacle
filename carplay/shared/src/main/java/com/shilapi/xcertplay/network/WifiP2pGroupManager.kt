@@ -78,7 +78,7 @@ internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP
 
 /**
  * The name the iPhone shows for this car under Settings > General > CarPlay (the iAP2
- * identification and AirPlay names): "Binnacle" on new installs, "xcertplay" on installs set up
+ * identification and AirPlay names): "Batmobile" on new installs, "xcertplay" on installs set up
  * by an earlier build, decided together with the Wi-Fi name by [usesBinnacleNames].
  */
 fun carPlayAccessoryName(context: Context, followDash: Boolean = false): String =
@@ -103,8 +103,8 @@ internal fun usesBinnacleNames(context: Context, followDash: Boolean = false): B
         prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.let(::isValidWifiP2pPassphrase) == true ||
             wasUpdatedInPlace(app)
     }
-    // the dash's "Name devices naturally" (Binnacle's Unit setup) renames its Bluetooth between
-    // "A007" and "CarPlay": follow it, so one switch moves an earlier install to the Binnacle names
+    // the dash's "Name the dash Batmobile" (Binnacle's Unit setup) renames its Bluetooth between
+    // "A007" and "Batmobile": follow it, so one switch moves an earlier install to the Binnacle names
     // and back (owner, 3 Dec)
     val followed = prefs.getBoolean(NAMES_FOLLOW_BLUETOOTH_KEY, false)
     val follow = if (followDash) namesFollowingBluetooth(prefix, followed, dashBluetoothName(app)) else null
@@ -141,13 +141,13 @@ fun markDashLinked(context: Context) {
 
 /**
  * The SSID prefix and "follows Bluetooth" flag to save when the dash's Bluetooth name says so, or
- * null for no change. "CarPlay" (the dash's natural name) moves the old names to the Binnacle ones;
+ * null for no change. "Batmobile" (or "CarPlay", its earlier name) moves the old names to the Binnacle ones;
  * "A007" (its factory name) moves back, but only names that were switched by following it, so a
  * new install keeps the Binnacle names. Any other name leaves things as they are.
  */
 internal fun namesFollowingBluetooth(prefix: String, followed: Boolean, bluetoothName: String?): Pair<String, Boolean>? = when {
     // already the Binnacle names (a new install, or set before): nothing to follow or undo later
-    bluetoothName == DASH_BLUETOOTH_NAME -> if (prefix == WIFI_P2P_SSID_PREFIX) null else WIFI_P2P_SSID_PREFIX to true
+    bluetoothName == DASH_BLUETOOTH_NAME || bluetoothName == DASH_BLUETOOTH_OLD_NAME -> if (prefix == WIFI_P2P_SSID_PREFIX) null else WIFI_P2P_SSID_PREFIX to true
     bluetoothName == DASH_BLUETOOTH_FACTORY_NAME && followed -> LEGACY_WIFI_P2P_SSID_PREFIX to false
     else -> null
 }
@@ -716,9 +716,11 @@ class WifiP2pGroupManager(
 internal const val WIFI_P2P_SSID_PREFIX = "DIRECT-Binnacle-"
 /** Installs set up before 1.4.17 keep this one, so their iPhones still know the network. */
 internal const val LEGACY_WIFI_P2P_SSID_PREFIX = "DIRECT-xcertplay"
-internal const val CARPLAY_ACCESSORY_NAME = "Binnacle"
+internal const val CARPLAY_ACCESSORY_NAME = "Batmobile"
 /** The dash's Android Bluetooth names that Binnacle's Unit setup switches between (BluetoothName). */
-internal const val DASH_BLUETOOTH_NAME = "CarPlay"
+internal const val DASH_BLUETOOTH_NAME = "Batmobile"
+/** What Unit setup named it before Batmobile; followed the same way. */
+internal const val DASH_BLUETOOTH_OLD_NAME = "CarPlay"
 internal const val DASH_BLUETOOTH_FACTORY_NAME = "A007"
 internal const val NAMES_FOLLOW_BLUETOOTH_KEY = "names_follow_bluetooth"
 private const val DASH_LINKED_KEY = "dash_linked"

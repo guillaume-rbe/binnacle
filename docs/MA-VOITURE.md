@@ -74,7 +74,8 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   de voiture depuis ce fork ; `1.1.0` (31) : nouvel affichage, avec CarPlay 1.4.33 et Ruban LED 1.1 ;
   `1.1.1` (32) : barre d'icônes CarPlay à sa vraie taille, gris lisibles au soleil ; `1.1.2`
   (33) : rapports et batterie au-dessus de la vitesse, alerte Autopilot en lueur sur les deux côtés, kilométrage
-  masqué pendant les radars ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
+  masqué pendant les radars ; `1.1.4` (35), avec CarPlay 1.4.34 : l'écran s'appelle « Batmobile » (Bluetooth et iPhone), réglage
+  *Name the dash Batmobile* d'Unit setup ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
   pneus en bar par défaut.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,

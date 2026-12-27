@@ -311,7 +311,7 @@ refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothName([$]
 [ "$(refs '^android/bluetooth/BluetoothAdapter\.setName$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth rename allowed (BluetoothName.set)"
 only_method '^android/bluetooth/BluetoothAdapter\.setName$' 'app/binnacle/BluetoothName' 'set'
 got=$(refs '^String:' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" { print $4 }' | sort -u | tr '\n' '|')
-[ "$got" = "String:A007|String:Android Bluetooth is off|String:Android kept the old name|String:Android refused the name|String:Bluetooth has another name|String:CarPlay|String:android.bluetooth.adapter.action.REQUEST_DISCOVERABLE|String:android.bluetooth.adapter.extra.DISCOVERABLE_DURATION|" ] \
+[ "$got" = "String:A007|String:Android Bluetooth is off|String:Android kept the old name|String:Android refused the name|String:Batmobile|String:Bluetooth has another name|String:CarPlay|String:android.bluetooth.adapter.action.REQUEST_DISCOVERABLE|String:android.bluetooth.adapter.extra.DISCOVERABLE_DURATION|" ] \
     || bad "BluetoothName's strings changed: $got"
 # PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed over Bluetooth LE. Only these calls:
 # advertise, link, read the notification service, subscribe, and the one ANCS request.
