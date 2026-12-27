@@ -32,7 +32,8 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
     seulement, batterie, vitesse en blanc avec le panneau de limitation et les clignotants **verts**, ligne du
     ruban LED, Autopilot / En charge / Pneu bas (< 2,2 bar). Au-dessus de la limite, le verre **rougit doucement** (`SpeedGlow` : dès 1 km/h, à fond à 5).
   - *Droite* (`RightPanelView`, `SwipeCard`) : heure, température, musique (pochette, position, précédent /
-    pause / suivant) ou un autre widget, boutons CarPlay / Caméra / Applis.
+    pause / suivant) ou un autre widget, boutons CarPlay / Ruban LED / Applis
+    (1.1.7 ; tout le code du bouton Caméra est gardé : `CAMERA_IN_DOCK = true` dans `RightPanelView` le remet).
   - *Widgets de droite* (1.1.3, `SwipeCard`, choix dans `CardChoice`) : **Garé** → Voiture (portes et coffres
     ouverts, pression des pneus en bar, kilométrage) ; **en charge** → Recharge ; **en manœuvre** → Radars (marche
     arrière, ou obstacle très proche sous 10 km/h) ; **en roulant** → Musique, sinon Trajet. Glisser du doigt en montre
@@ -79,7 +80,8 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   pneus en bar par défaut ; `1.1.5` (36) : décors de saison ;
   `1.1.6` (37) : l'été, larges feuilles de palmier et hibiscus dans les angles du haut ; neuf décors renforcés
   au même endroit pour se voir avec CarPlay (Nouvel an, 1er avril, muguet, musique, 14 Juillet, aurore,
-  montgolfières, ville, espace).
+  montgolfières, ville, espace) ; `1.1.7` (38) : bouton Ruban LED à la place de Caméra, bouton CarPlay neutre comme
+  les autres (seul son pictogramme respire en bleu pendant la connexion).
 - **Décors de saison** (`Season` pour les dates, `SeasonDecor` pour le dessin ; Réglages → Display →
   *Décor de saison* : Off / Discret / Complet, Complet par défaut). Sans Internet, la date suffit.
   Visibles à l'arrêt et en roulant, mais **animés seulement à l'arrêt** (comme les animations du

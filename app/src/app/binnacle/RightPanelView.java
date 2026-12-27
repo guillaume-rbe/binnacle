@@ -29,8 +29,13 @@ public class RightPanelView extends View {
         void onDockHold(int index);
     }
 
-    static final int DOCK_PHONE = 0, DOCK_CAMERA = 1, DOCK_APPS = 2, DOCK_COUNT = 3;
-    private static final String[] DOCK_LABELS = {"CarPlay", "Caméra", "Applis"};
+    /**
+     * The middle button: Ruban LED (fork guillaume-rbe, 27 Dec), or the camera as before when this is
+     * true. Everything behind the camera button is kept; the one that is away has an index no tap gives.
+     */
+    private static final boolean CAMERA_IN_DOCK = false;
+    static final int DOCK_PHONE = 0, DOCK_CAMERA = CAMERA_IN_DOCK ? 1 : -2, DOCK_STRIP = CAMERA_IN_DOCK ? -3 : 1, DOCK_APPS = 2, DOCK_COUNT = 3;
+    private static final String[] DOCK_LABELS = {"CarPlay", CAMERA_IN_DOCK ? "Caméra" : "Ruban LED", "Applis"};
     /** The panel's inner margins and the dock's place, in this view's design px (the view starts at 1496 of 1920). */
     static final float A = 36, B = 364, W = 424;
     private static final float DOCK_TOP = 566, DOCK_BOTTOM = 660, HEAD_Y = 86;
@@ -381,20 +386,23 @@ public class RightPanelView extends View {
         return (colour & 0x00ffffff) | (Math.round(alpha * 255) << 24);
     }
 
-    /** Three buttons of the panel's own glass, line icons; blue while what they open is on screen. */
+    /**
+     * Three buttons of the panel's own glass, line icons. CarPlay's looks like the others while it is on
+     * screen (owner, 27 Dec); only its icon breathes blue while the iPhone connects. The camera's is blue while open.
+     */
     private void drawDock(Canvas c) {
         for (int i = 0; i < DOCK_COUNT; i++) {
             dockRect(i, r);
-            boolean lit = i == DOCK_CAMERA ? cameraOn : i == DOCK_PHONE && carplayShown;
-            boolean connecting = i == DOCK_PHONE && !lit && carplayStatus == CARPLAY_CONNECTING;
+            boolean lit = i == DOCK_CAMERA && cameraOn;
+            boolean connecting = i == DOCK_PHONE && !carplayShown && carplayStatus == CARPLAY_CONNECTING;
             float tint = lit ? 1 : connecting ? pulse() * 0.7f : 0;
             dockBg.setColor(i == pressed ? (Style.light ? 0x2e000000 : 0x2effffff) : Style.light ? 0x12000000 : 0x12ffffff);
             c.drawRoundRect(r, 18, 18, dockBg);
-            if (tint > 0) {
-                dockBg.setColor(withAlpha(Style.ACCENT, 0.20f * tint));
+            if (lit) {
+                dockBg.setColor(withAlpha(Style.ACCENT, 0.20f));
                 c.drawRoundRect(r, 18, 18, dockBg);
             }
-            focusEdge.setColor(i == focus ? Style.ACCENT : tint > 0 ? withAlpha(Style.ACCENT, 0.45f * tint) : Style.light ? 0x14000000 : 0x14ffffff);
+            focusEdge.setColor(i == focus ? Style.ACCENT : lit ? withAlpha(Style.ACCENT, 0.45f) : Style.light ? 0x14000000 : 0x14ffffff);
             focusEdge.setStrokeWidth(i == focus ? 3 : 1.5f);
             c.drawRoundRect(r, 18, 18, focusEdge);
             int col = blend(Style.light ? 0xff2a3644 : 0xffdce4ed, Style.ACCENT, tint);
@@ -431,6 +439,13 @@ public class RightPanelView extends View {
             path.lineTo(cx + 9, cy + 1);
             path.close();
             c.drawPath(path, inkRing);
+        } else if (i == DOCK_STRIP) {
+            // Ruban LED's own icon in one colour: an arc of light with its LEDs, over the dashboard's line
+            path.moveTo(cx - 19, cy + 5);
+            path.cubicTo(cx - 11, cy - 15, cx + 11, cy - 15, cx + 19, cy + 5);
+            c.drawPath(path, inkRing);
+            for (int k = -1; k <= 1; k++) c.drawCircle(cx + k * 9, cy + (k == 0 ? 0 : 3), 2.3f, ink);
+            c.drawLine(cx - 13, cy + 13, cx + 13, cy + 13, inkRing);
         } else {
             for (int k = 0; k < 4; k++) {
                 float x = cx - 14 + (k % 2) * 16, y = cy - 14 + (k / 2) * 16;

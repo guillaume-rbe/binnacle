@@ -80,6 +80,11 @@ final class Launch {
         start(c, home, false);
     }
 
+    /** The owner's LED strip app (fork guillaume-rbe, 27 Dec: its button on the dash). */
+    static void strip(Context c) {
+        start(c, c.getPackageManager().getLaunchIntentForPackage("app.rubanled"), true);
+    }
+
     static void apps(Context c) {
         start(c, new Intent(c, HubActivity.class), true);
     }

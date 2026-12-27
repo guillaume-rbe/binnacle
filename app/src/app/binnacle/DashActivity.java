@@ -1056,6 +1056,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 }
                 else Launch.camera(this);
                 break;
+            case RightPanelView.DOCK_STRIP: Launch.strip(this); break;
             case RightPanelView.DOCK_APPS: Launch.apps(this); break;
         }
     }
