@@ -16,7 +16,7 @@ final class CanAppCheck {
     static final String[] KNOWN = {"202211121648v1.0"};
     /** The one CAN app version the user allowed (Settings), or absent. */
     static final String ALLOWED_KEY = "canapp_allowed";
-    static final String PROBLEM = "CAN app not tested: allow it in Apps → Unit";
+    static final String PROBLEM = "Appli CAN non testée : à autoriser dans Applis → Appareil";
     /** The stock CAN app (CanFeed.SVC_PKG; repeated here so this class stands alone in the tests). */
     private static final String PKG = "com.xbs.canapp";
 

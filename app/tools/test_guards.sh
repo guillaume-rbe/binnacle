@@ -180,16 +180,12 @@ edit "BluetoothName: turn-on request"     BluetoothName.java 's|BluetoothAdapter
 edit "BluetoothName: visible for an hour"  BluetoothName.java 's|PAIR_SECONDS = 120;|PAIR_SECONDS = 3600;|' any
 edit "BluetoothName: visible with BT off"  BluetoothName.java 's|        if (current() == null) return null;||' any
 edit "BluetoothName: lists paired devices" BluetoothName.java 's|        String now = a.getName();|        String now = a.getName() + a.getBondedDevices();|'
-evil "GATT write outside PhoneAlerts"     '((android.bluetooth.BluetoothGatt) null).writeCharacteristic(null);'
-edit "PhoneAlert: command 2 (act on it)"    PhoneAlert.java 's|            (byte) GET_NOTIFICATION_ATTRIBUTES,|            (byte) 2,|'
-edit "PhoneAlert: command constant changed" PhoneAlert.java 's|GET_NOTIFICATION_ATTRIBUTES = 0;|GET_NOTIFICATION_ATTRIBUTES = 2;|'
-edit "PhoneAlerts: raw Control Point bytes" PhoneAlerts.java 's|        cp.setValue(PhoneAlert.request(asking));|        cp.setValue(new byte[] {2, 0, 0, 0, 0, 0});|'
-edit "PhoneAlerts: a second Control Point write" PhoneAlerts.java 's|        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }|        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }\n        g.writeCharacteristic(cp);|'
-edit "PhoneAlerts: pairs with the phone"    PhoneAlerts.java 's|        gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);|        d.createBond();\n        gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);|'
-edit "PhoneAlerts: serves a GATT service"   PhoneAlerts.java 's|            if (server == null) server = m.openGattServer(context, serverEvents);|            if (server == null) server = m.openGattServer(context, serverEvents);\n            if (server != null) server.addService(null);|'
-edit "PhoneAlerts: turns Bluetooth on"      PhoneAlerts.java 's|            advertiser = a.getBluetoothLeAdvertiser();|            a.enable();\n            advertiser = a.getBluetoothLeAdvertiser();|'
-edit "PhoneAlerts: logs a notification"     PhoneAlerts.java 's|        if (!askingGone) sink.onPhoneAlert(a);|        Log.i(TAG, a.message);\n        if (!askingGone) sink.onPhoneAlert(a);|' any
-edit "PhoneAlerts: logs beside fixed text"  PhoneAlerts.java 's|                    Log.i(TAG, "iPhone notifications on");|                    Log.i(TAG, "iPhone notifications on"); Log.i(TAG, String.valueOf(asking));|' any
+evil "GATT write"                        '((android.bluetooth.BluetoothGatt) null).writeCharacteristic(null);'
+evil "GATT link to a device"             '((android.bluetooth.BluetoothDevice) null).connectGatt(c, false, null);'
+evil "Bluetooth LE advertising"          'android.bluetooth.BluetoothAdapter.getDefaultAdapter().getBluetoothLeAdvertiser().stopAdvertising(null);'
+evil "GATT server"                       '((android.bluetooth.BluetoothManager) c.getSystemService("bluetooth")).openGattServer(c, null);'
+evil "reads the phone's notifications"   '((android.service.notification.NotificationListenerService) null).getActiveNotifications();'
+edit "BluetoothName: advertises over LE"  BluetoothName.java 's|        String to = on ? NAME : FACTORY;|        a.getBluetoothLeAdvertiser();\n        String to = on ? NAME : FACTORY;|'
 edit "BluetoothName: inner class enables Bluetooth" BluetoothName.java 's|    static boolean isOn() {|    static final Runnable ON = new Runnable() { public void run() { BluetoothAdapter.getDefaultAdapter().enable(); } };\n\n    static boolean isOn() {|'
 edit "BluetoothKeepOn: turns Bluetooth off"   BluetoothKeepOn.java 's|        boolean asked = a.enable();|        a.disable();\n        boolean asked = a.enable();|'
 edit "BluetoothKeepOn: also with the screen on" BluetoothKeepOn.java 's|        if (power == null \|\| power.isInteractive()) return;   // only while the car sleeps||' any

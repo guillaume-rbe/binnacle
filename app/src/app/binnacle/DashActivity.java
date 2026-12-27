@@ -151,15 +151,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre);
         centreFrame.addView(carplay);      // below the camera: the camera covers CarPlay, its sound goes on
         centreFrame.addView(camera);
-        banner = new AlertBanner(this, app);
-        // phone notifications and the next turn, over the dash and over the strip, which still shows either
+        banner = new AlertBanner(this);
+        // the next turn, over the dash and over the strip, which still shows either
         // side of the card and in the blue gutter (owner, 4 Dec); the banner never draws over the camera
         centreFrame.addView(banner);
-        banner.setOnAlertTap(new Runnable() {           // a tapped notification brings up CarPlay to deal with it (owner, 4 Dec)
-            @Override public void run() {
-                if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
-            }
-        });
         centreFrame.addView(centre.attentionOverlay);   // Autopilot asking for the wheel; it only draws, touches go through
         centreFrame.addView(left);
         centreFrame.addView(right);
@@ -275,7 +270,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * the outside temperature, or as a toast while CarPlay fills the screen and hides that panel.
      */
     static final String CAR_BT_SEEN = "car_bt_seen";
-    private static final String CAR_ELSEWHERE = "Car isn't on CarPlay's Bluetooth";
+    private static final String CAR_ELSEWHERE = "Voiture sur un autre Bluetooth";
     private final CarElsewhere carElsewhere = new CarElsewhere();
     private long lastCarLook = -1;
     private final Runnable carElsewhereLook = new Runnable() {
@@ -422,8 +417,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private void refreshTurn() {
         if (banner == null) return;
         boolean dashView = carplayMode == CARPLAY_OFF && !camera.isRunning();
-        banner.setDashView(dashView);      // phone notifications too: only over the dash's own view
-        app.holdPhoneAlerts(camera.isRunning());   // one that comes in under the camera shows after it
+        banner.setDashView(dashView);
         boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true);
         banner.setTurn(show ? latestRoute.turn : null);
     }
@@ -680,7 +674,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (granted && (manual || app.car.frontCamRequest)) { startDashCamera(); cameraAuto = !manual; }
             if (!granted && dashCamera()) {
                 // no camera in the dash: Drive opens the stock camera screen instead (audit #2b)
-                Toast.makeText(this, "Camera not allowed: the stock camera opens on Drive", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Caméra non autorisée : celle d'origine s'ouvre en D", Toast.LENGTH_LONG).show();
                 app.stockCameraFallback();
             }
             return;
@@ -908,14 +902,14 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         if (!hotspot && Launch.hasXcertplay(this)) {
             // xcertplay keeps the dash on home Wi-Fi; off it (scanning paused, out of range), the
             // icon rejoins the saved network (WifiScans)
-            if (netMode == RightPanelView.NET_WIFI) { right.netNote("On home Wi-Fi", false); return; }
+            if (netMode == RightPanelView.NET_WIFI) { right.netNote("Wi-Fi maison connecté", false); return; }
             boolean running = carplayLink.connected() && CarPlayLink.running(carplayLink.state());
             if (running && WifiScans.pausedForCarPlay(app.prefs())) {
                 // scanning is paused for CarPlay: join home Wi-Fi alongside it, after a warning
                 // (owner, 4 Dec: he almost never wants CarPlay ended here, and the two work together;
                 // End CarPlay stays in Settings -> Display)
-                BinnacleDialog.show(this, "Connect to home Wi-Fi?", "CarPlay audio may be affected while the dash is on another Wi-Fi network.",
-                        new String[]{"Cancel", "Connect"}, true, new BinnacleDialog.Choice() {
+                BinnacleDialog.show(this, "Se connecter au Wi-Fi maison ?", "Le son de CarPlay peut être gêné tant que l'écran est sur un autre réseau Wi-Fi.",
+                        new String[]{"Annuler", "Connecter"}, true, new BinnacleDialog.Choice() {
                             @Override public void chosen(int index) {
                                 if (index != 1) return;
                                 WifiScans.rejoin(DashActivity.this, app.prefs(), true, true, netNote);
@@ -924,13 +918,13 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 return;
             }
             // one tap asks, a second within a few seconds joins (owner, 10 Nov)
-            if (!right.netAsking()) { right.netAsk("Join home Wi-Fi?"); return; }
+            if (!right.netAsking()) { right.netAsk("Rejoindre le Wi-Fi maison ?"); return; }
             WifiScans.rejoin(this, app.prefs(), running, netNote);
             return;
         }
-        BinnacleDialog.show(this, hotspot ? "On CarPlay's hotspot" : "On home Wi-Fi",
-                hotspot ? "End CarPlay and switch back to home Wi-Fi?" : "Start CarPlay? The dash leaves home Wi-Fi while CarPlay is on.",
-                new String[]{"Cancel", hotspot ? "Switch to Wi-Fi" : "Start CarPlay"}, true, new BinnacleDialog.Choice() {
+        BinnacleDialog.show(this, hotspot ? "Sur le Wi-Fi de CarPlay" : "Wi-Fi maison connecté",
+                hotspot ? "Arrêter CarPlay et revenir au Wi-Fi maison ?" : "Lancer CarPlay ? L'écran quitte le Wi-Fi maison pendant ce temps.",
+                new String[]{"Annuler", hotspot ? "Passer au Wi-Fi" : "Lancer CarPlay"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) {
                         if (index != 1) return;
                         if (!hotspot) { Launch.phone(DashActivity.this); return; }
@@ -939,8 +933,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                             @Override public void run() {
                                 String msg;
                                 boolean ok = false;
-                                try { LocalShell.Command cmd = LocalShell.Command.END_CARPLAY; LocalShell.run(cmd); msg = "Looking for home Wi-Fi…"; ok = true; }
-                                catch (Exception e) { msg = "Couldn't switch: " + e.getMessage(); }
+                                try { LocalShell.Command cmd = LocalShell.Command.END_CARPLAY; LocalShell.run(cmd); msg = "Recherche du Wi-Fi maison…"; ok = true; }
+                                catch (Exception e) { msg = "Changement impossible : " + e.getMessage(); }
                                 final String shown = msg;
                                 final boolean busy = ok;
                                 runOnUiThread(new Runnable() {
@@ -994,7 +988,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 break;
             case 11:
                 followFrontCam();                  // gear: close the camera in Park
-                banner.invalidate();               // the message text shows only in Park
                 left.invalidate();
                 centre.invalidate();
                 right.invalidate();
@@ -1017,9 +1010,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             case 2:
             case DashApp.HEADING_CHANGED:      // GPS compass, top right of the centre window
                 centre.invalidate();
-                break;
-            case DashApp.PHONE_ALERT_CHANGED:  // phone notification banner over the centre
-                banner.invalidate();
                 break;
             case DashApp.LOGGER_CHANGED:       // logger badge (centre) and eye (beside the Wi-Fi icon)
                 centre.invalidate();

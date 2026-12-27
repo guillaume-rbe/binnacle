@@ -23,7 +23,8 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
 - **Pochette plus nette** (CarPlay 1.4.33, `CoverPlan`) : envoyée au dash en 448 px (256 avant) et
   moins compressée ; une image qui n'est pas carrée (clips YouTube Music) est recadrée au milieu au
   lieu d'être écrasée.
-- **Aucune notification du téléphone** sur l'écran (`PhoneAlerts` jamais démarré, réglage retiré).
+- **Aucune notification du téléphone** sur l'écran : code retiré en 1.1.7, et les gardes refusent
+  tout Bluetooth LE.
 - **Bouton CarPlay du dock** dessiné comme les autres : plus de fond ni de contour vert, pictogramme
   toujours en couleur.
 - **Nouvel affichage** (1.1.0, 23 déc.) : CarPlay (ou la voiture) remplit l'écran, deux panneaux de verre
@@ -52,7 +53,7 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
     gauche, dont le verre l'entoure (`noteCarPlaySizes`, `ICarPlayEmbed.setSafeArea`, API 7). Mesurée sur
     une photo de mon écran (Waze, ancien affichage) : à gauche, 22 px après le bord, 128 px de large
     (`LeftPanelView.BAR_AREA`, `W`) ; corrigé en 1.1.1, avec des gris plus clairs (illisibles au soleil).
-  - *Carte seule* (Display → Carte seule, **désactivée** par défaut) : le bouton CarPlay passe aussi par
+  - *Carte seule* (Affichage → Carte seule, **désactivée** par défaut) : le bouton CarPlay passe aussi par
     l'écran « compteurs » de l'iPhone (`attachMap`), carte sans icônes ; un appui sur la carte ramène tout
     CarPlay. Waze n'y met ni alertes ni prochain virage.
   - **À vérifier en voiture** : zone libre respectée, côté et largeur de la barre d'icônes, fluidité.
@@ -76,14 +77,16 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   `1.1.1` (32) : barre d'icônes CarPlay à sa vraie taille, gris lisibles au soleil ; `1.1.2`
   (33) : rapports et batterie au-dessus de la vitesse, alerte Autopilot en lueur sur les deux côtés, kilométrage
   masqué pendant les radars ; `1.1.4` (35), avec CarPlay 1.4.34 : l'écran s'appelle « Batmobile » (Bluetooth et iPhone), réglage
-  *Name the dash Batmobile* d'Unit setup ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
+  *Nommer l'écran Batmobile* (Appareil) ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
   pneus en bar par défaut ; `1.1.5` (36) : décors de saison ;
   `1.1.6` (37) : l'été, larges feuilles de palmier et hibiscus dans les angles du haut ; neuf décors renforcés
   au même endroit pour se voir avec CarPlay (Nouvel an, 1er avril, muguet, musique, 14 Juillet, aurore,
   montgolfières, ville, espace) ; `1.1.7` (38) : bouton Ruban LED à la place de Caméra, bouton CarPlay neutre comme
-  les autres (seul son pictogramme respire en bleu pendant la connexion).
-- **Décors de saison** (`Season` pour les dates, `SeasonDecor` pour le dessin ; Réglages → Display →
-  *Décor de saison* : Off / Discret / Complet, Complet par défaut). Sans Internet, la date suffit.
+  les autres (seul son pictogramme respire en bleu pendant la connexion), réglages en français, notifications du
+  téléphone retirées, images de la Model 3 gris foncé volant à gauche dans l'appli (13 Mo au lieu de 26 ; les
+  autres se téléchargent), boussole GPS arrêtée (pas de GPS sur cet écran ; `Compass.GPS_FITTED`).
+- **Décors de saison** (`Season` pour les dates, `SeasonDecor` pour le dessin ; Réglages → Affichage →
+  *Décor de saison* : Non / Discret / Complet, Complet par défaut). Sans Internet, la date suffit.
   Visibles à l'arrêt et en roulant, mais **animés seulement à l'arrêt** (comme les animations du
   ruban), et figés après 5 min d'arrêt. Sur la carte CarPlay, rien d'autre que le bord des panneaux
   en roulant ; à l'arrêt, quelques feuilles ou flocons à droite de la consigne. Feuilles de palmier et hibiscus dans les angles l'été, plage,

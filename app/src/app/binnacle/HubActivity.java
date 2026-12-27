@@ -44,7 +44,7 @@ public class HubActivity extends Activity {
 
     /** Tag on every settings card (scroller() scrolls a focused card fully into view). */
     private static final Object CARD_TAG = new Object();
-    private static final String[] TABS = {"Apps", "Display", "Camera", "Car", "Unit", "Advanced"};
+    private static final String[] TABS = {"Applis", "Affichage", "Caméra", "Voiture", "Appareil", "Avancé"};
     private static final int[] TAB_ICONS = {R.drawable.ic_tab_apps, R.drawable.ic_tab_display,
             R.drawable.ic_tab_camera, R.drawable.ic_tab_car, R.drawable.ic_tab_unit, R.drawable.ic_tab_advanced};
     /** The Unit tab: the unit changes setup makes, their state, and this unit's versions. */
@@ -89,7 +89,7 @@ public class HubActivity extends Activity {
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setPadding(dp(14), dp(12), dp(12), dp(8));
         rail.setBackgroundColor(Style.PANEL);
-        TextView back = tabButton("‹  Back to Dash");
+        TextView back = tabButton("‹  Retour");
         back.setTextColor(Style.MUTED);
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
@@ -273,38 +273,38 @@ public class HubActivity extends Activity {
             // two independent columns (owner, 8 Nov: a short card left a gap beside a tall one)
             // Home app moved to Advanced, start-up volume under the look, CarPlay together on the right (owner, 1 Dec)
             case 1: content.addView(cards(stack(
-                    choiceCard("Theme", null, "theme", "auto",
-                            new String[]{"auto", "light", "dark"}, new String[]{"Auto", "Light", "Dark"}),
-                    choiceCard("Text size", null, "text_size", "100",
+                    choiceCard("Thème", null, "theme", "auto",
+                            new String[]{"auto", "light", "dark"}, new String[]{"Auto", "Clair", "Sombre"}),
+                    choiceCard("Taille du texte", null, "text_size", "100",
                             new String[]{"100", "115", "130"}, new String[]{"100%", "115%", "130%"}),
                     choiceCard("Décor de saison", "Neige, feuilles, Noël, Halloween… Animé à l'arrêt, figé en roulant. Discret : le bord des panneaux seulement",
                             SeasonDecor.KEY, SeasonDecor.DEFAULT,
-                            new String[]{SeasonDecor.OFF, SeasonDecor.EDGES, SeasonDecor.FULL}, new String[]{"Off", "Discret", "Complet"}),
-                    choiceCard("Menu side", null, "menu_side", "right",
-                            new String[]{"left", "right"}, new String[]{"Left", "Right"}),
+                            new String[]{SeasonDecor.OFF, SeasonDecor.EDGES, SeasonDecor.FULL}, new String[]{"Non", "Discret", "Complet"}),
+                    choiceCard("Côté du menu", null, "menu_side", "right",
+                            new String[]{"left", "right"}, new String[]{"Gauche", "Droite"}),
                     // the stock CarPlay layout only matters for ZLink: Binnacle's CarPlay draws in the
                     // dash's own window (owner, 8 Nov: the card was out of date with it installed)
-                    choiceCard("Start-up volume", "Media volume when the dash starts. The car sets the loudness",
+                    choiceCard("Volume au démarrage", "Volume du son quand l'écran démarre. La voiture règle le niveau réel",
                             StartupVolume.KEY, StartupVolume.DEFAULT,
-                            new String[]{"100", "75", "50", "off"}, new String[]{"100%", "75%", "50%", "As is"}),
-                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("CarPlay layout", carplayLayoutText())), stack(
-                    choiceCard("CarPlay auto-connect", "Connect your iPhone as soon as the screen is on, and again whenever it drops",
+                            new String[]{"100", "75", "50", "off"}, new String[]{"100%", "75%", "50%", "Inchangé"}),
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("Disposition de CarPlay", carplayLayoutText())), stack(
+                    choiceCard("Connexion automatique de CarPlay", "Connecte l'iPhone dès que l'écran s'allume, et à chaque coupure",
                             CarPlayAuto.KEY, CarPlayAuto.DEFAULT,
                             new String[]{CarPlayAuto.OFF, CarPlayAuto.BACKGROUND, CarPlayAuto.SHOW},
-                            new String[]{"Off", "Background", "Show"}),
+                            new String[]{"Non", "Masqué", "Afficher"}),
                     UnitSetup.installed(this, UnitSetup.XCERTPLAY)
                             ? switchCard("Carte seule", "Le bouton CarPlay passe aussi par la carte sans icônes (Plans, Waze). CarPlay se reconnecte une fois",
                             DashActivity.MAP_KEY, false) : null,
                     // the stock Bluetooth module's own auto-connect: Binnacle's CarPlay uses Android
                     // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
                     btAutoConnectCard(UnitSetup.installed(this, UnitSetup.XCERTPLAY)),
-                    switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
+                    switchCard("Pas de recherche Wi-Fi pendant CarPlay", "Évite les coupures de musique et d'appel loin de la maison", WifiScans.KEY, WifiScans.DEFAULT),
                     // fork guillaume-rbe: no Phone notifications switch, the feature is off for good
                     // Apple Maps' next turn over the centre while CarPlay is hidden (owner, 3 Dec)
                     UnitSetup.installed(this, UnitSetup.XCERTPLAY)
-                            ? switchCard("Next turn", "Apple Maps directions while CarPlay is hidden", Route.NEXT_TURN_KEY, true) : null,
-                    actionCard("End CarPlay", null,
-                            "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
+                            ? switchCard("Prochain virage", "Indications de Plans quand CarPlay est masqué", Route.NEXT_TURN_KEY, true) : null,
+                    actionCard("Arrêter CarPlay", null,
+                            "Arrêter CarPlay", LocalShell.Command.END_CARPLAY)))); break;
             case 2: {
                 View camera = frontCameraCard();
                 // without the overlay app-op Android blocks the Drive camera while another app is in front
@@ -312,17 +312,17 @@ public class HubActivity extends Activity {
             } break;
             // two independent columns: the taller colour card left a gap in a grid row (owner, 1 Dec)
             case CAR_TAB: content.addView(cards(stack(
-                    choiceCard("Car model", null, "car_model", "3",
+                    choiceCard("Modèle", null, "car_model", "3",
                             new String[]{"3", "y"}, new String[]{"Model 3", "Model Y"}),
                     carColourCard(),
-                    stepperCard("Approximate range at 100%", "When the car does not send an accurate range, this will estimate your range", "full_range_km", 410, 150, 700, 5, "km")), stack(
-                    choiceCard("Driving side", null, "drive_side", "rhd",
-                            new String[]{"lhd", "rhd"}, new String[]{"Left", "Right"}),
-                    choiceCard("Units", null, "units", "auto",
-                            new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Metric", "Imperial"}),
-                    choiceCard("Tyre pressure", null, "tyre_unit", "bar",
+                    stepperCard("Autonomie estimée à 100 %", "Sert à estimer l'autonomie quand la voiture ne l'envoie pas", "full_range_km", 410, 150, 700, 5, "km")), stack(
+                    choiceCard("Côté du volant", null, "drive_side", "lhd",
+                            new String[]{"lhd", "rhd"}, new String[]{"Gauche", "Droite"}),
+                    choiceCard("Unités", null, "units", "auto",
+                            new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Kilomètres", "Miles"}),
+                    choiceCard("Pression des pneus", null, "tyre_unit", "bar",
                             new String[]{"psi", "bar"}, new String[]{"psi", "bar"}),
-                    pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road")))); break;
+                    pairCard("Affichage de l'Autopilot", "autopilot_rainbow", "Normal", "Arc-en-ciel")))); break;
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
@@ -332,7 +332,7 @@ public class HubActivity extends Activity {
                     // also while it is on without Binnacle's CarPlay, so it can always be turned off here
                     stack(UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null,
                             UnitSetup.installed(this, UnitSetup.XCERTPLAY) || prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)
-                                    ? switchCard("Keep Bluetooth on while the car sleeps", "Faster reconnect, so the car picks CarPlay first", BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT) : null,
+                                    ? switchCard("Garder le Bluetooth allumé en veille", "Reconnexion plus rapide, pour que la voiture prenne CarPlay en premier", BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT) : null,
                             thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
@@ -340,11 +340,11 @@ public class HubActivity extends Activity {
                     // About top left, Updates top right (owner, 8 Nov)
                     // the developer switches under Reset, so both columns fill (owner, 1 Dec)
                     stack(aboutCard(), setupCard(), resetCard(),
-                            switchCard("Show raw CAN values", "Latest raw fields over the centre view, for in-car checks", "raw_overlay", false),
-                            switchCard("Demo data", "Simulated drive instead of the car feed", "demo", false)),
+                            switchCard("Afficher les données brutes", "Dernières valeurs reçues de la voiture, pour vérifier", "raw_overlay", false),
+                            switchCard("Démonstration", "Trajet simulé à la place des données de la voiture", "demo", false)),
                     // where the screenshots go is in the README (owner, 1 Dec: title only)
                     // Home app here: set once, not needed a tap from the dash (owner, 1 Dec)
-                    stack(updateCard(), homeCard(), switchCard("Screenshot on top left corner tap", null, Screenshot.KEY, false),
+                    stack(updateCard(), homeCard(), switchCard("Capture d'écran en touchant l'angle en haut à gauche", null, Screenshot.KEY, false),
                             loggerCards()))); break;
         }
         final ScrollView sv = pageScroll();
@@ -402,7 +402,7 @@ public class HubActivity extends Activity {
             String pkg = ri.activityInfo.packageName;
             if (hideZlink && pkg.equals(Launch.ZLINK_PKG)) continue;
             boolean self = getPackageName().equals(pkg);
-            String label = self ? "Binnacle" : pkg.startsWith("app.binnacle.logger") || pkg.equals("com.lotech.tesladash") ? "Logger"
+            String label = self ? "Binnacle" : pkg.startsWith("app.binnacle.logger") || pkg.equals("com.lotech.tesladash") ? "Enregistreur"
                     : String.valueOf(ri.loadLabel(pm));
             if (pkg.equals(Launch.STOCK_DASH.getPackageName())) stockListed = true;
             found.add(new Entry(label, ri.loadIcon(pm),
@@ -412,14 +412,14 @@ public class HubActivity extends Activity {
         if (!stockListed) {
             try {
                 pm.getActivityInfo(Launch.STOCK_DASH, 0);
-                found.add(new Entry("Stock dash", getDrawable(R.drawable.ic_stock_dash),
+                found.add(new Entry("Écran d'origine", getDrawable(R.drawable.ic_stock_dash),
                         new Intent(Intent.ACTION_MAIN).setComponent(Launch.STOCK_DASH), Launch.STOCK_DASH.getPackageName()));
             } catch (PackageManager.NameNotFoundException ignored) {}
         } else {
             for (int i = 0; i < found.size(); i++) {      // our own name and icon for it (its own is a generic one)
                 Entry e = found.get(i);
                 if (e.pkg.equals(Launch.STOCK_DASH.getPackageName()))
-                    found.set(i, new Entry("Stock dash", getDrawable(R.drawable.ic_stock_dash), e.intent, e.pkg));
+                    found.set(i, new Entry("Écran d'origine", getDrawable(R.drawable.ic_stock_dash), e.intent, e.pkg));
             }
         }
         List<Entry> list = new ArrayList<>();
@@ -519,7 +519,7 @@ public class HubActivity extends Activity {
         sv.addView(page);
         FrameLayout frame = new FrameLayout(this);
         frame.addView(sv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        final TextView more = text("More below  ▾", 15, Style.FG);
+        final TextView more = text("Suite plus bas  ▾", 15, Style.FG);
         more.setPadding(dp(18), dp(6), dp(18), dp(6));
         GradientDrawable pill = new GradientDrawable();
         pill.setColor(Style.PANEL2);
@@ -649,11 +649,11 @@ public class HubActivity extends Activity {
      * Off = nothing on Drive; the button still opens the stock camera app.
      */
     private View frontCameraCard() {
-        LinearLayout card = card("Front camera", "Opens when you shift into Drive");
+        LinearLayout card = card("Caméra avant", "S'ouvre au passage en D");
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         final List<TextView> buttons = new ArrayList<>();
-        final String[] labels = {"In the dash", "Full screen", "Off"};
+        final String[] labels = {"Au centre", "Plein écran", "Non"};
         int current = prefs.getBoolean("dash_camera", false) ? 0 : prefs.getBoolean("auto_camera", false) ? 1 : 2;
         for (int i = 0; i < labels.length; i++) {
             final int choice = i;
@@ -692,17 +692,17 @@ public class HubActivity extends Activity {
     private View loggerCards() {
         List<View> box = new ArrayList<>();
         if (installed(OLD_LOGGER_PKG)) {
-            box.add(uninstallCard("Old drive logger found",
-                    "An older logger that also recorded location. Uninstall it to delete its logs.", OLD_LOGGER_PKG));
+            box.add(uninstallCard("Ancien enregistreur trouvé",
+                    "Il enregistrait aussi la position. Désinstallez-le pour effacer ses données.", OLD_LOGGER_PKG));
         }
         if (installed(LOGGER_PKG)) {
-            box.add(switchCard("Drive Logger app autostart",
-                    "If installed, records car data, never location, to its own private storage; kept 7 days", UnitSetup.LOGGER_AUTOSTART_KEY, false));
-            box.add(uninstallCard("Remove drive logger", "Uninstalling also deletes all its logs", LOGGER_PKG));
+            box.add(switchCard("Démarrage automatique de l'enregistreur",
+                    "S'il est installé : données de la voiture, jamais la position, gardées 7 jours", UnitSetup.LOGGER_AUTOSTART_KEY, false));
+            box.add(uninstallCard("Retirer l'enregistreur", "Le désinstaller efface aussi ses données", LOGGER_PKG));
         } else {
-            box.add(infoCard("Drive logger (optional)", "A developer tool that records car data, never location. "
-                    + "To add it: adb install BinnacleLogger.apk "
-                    + "from github.com/guillaume-rbe/binnacle/releases"));
+            box.add(infoCard("Enregistreur de trajets (facultatif)", "Un outil de mise au point : données de la voiture, jamais la position. "
+                    + "Pour l'ajouter : adb install BinnacleLogger.apk "
+                    + "depuis github.com/guillaume-rbe/binnacle/releases"));
         }
         return stack(box.toArray(new View[0]));
     }
@@ -718,13 +718,13 @@ public class HubActivity extends Activity {
 
     private View uninstallCard(String title, String summary, final String pkg) {
         LinearLayout card = card(title, summary);
-        TextView b = chip("Uninstall");
+        TextView b = chip("Désinstaller");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 try {
                     startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + pkg)));
                 } catch (RuntimeException e) {
-                    Toast.makeText(HubActivity.this, "Couldn't open the uninstaller", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(HubActivity.this, "Impossible d'ouvrir la désinstallation", Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -743,8 +743,8 @@ public class HubActivity extends Activity {
     private View homeCard() {
         final boolean isDefault = isDefaultHome();
         homeCardDefault = isDefault;
-        LinearLayout card = card("Home app", isDefault ? null : "The stock dash stays installed");
-        TextView b = chip(isDefault ? "Default" : "Set as Default");
+        LinearLayout card = card("Écran d'accueil", isDefault ? null : "L'écran d'origine reste installé");
+        TextView b = chip(isDefault ? "Par défaut" : "Choisir Binnacle");
         b.setSelected(isDefault);
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openHomePicker(); }
@@ -770,7 +770,7 @@ public class HubActivity extends Activity {
                 // not on this ROM: try the next
             }
         }
-        Toast.makeText(this, "Couldn't open the Home app setting", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Impossible d'ouvrir le réglage de l'écran d'accueil", Toast.LENGTH_LONG).show();
     }
 
     /**
@@ -781,8 +781,8 @@ public class HubActivity extends Activity {
      */
     /** The setup wizard again (first-start steps; none of them is forced). */
     private View setupCard() {
-        LinearLayout card = card("Setup", null);
-        TextView b = chip("Run setup");
+        LinearLayout card = card("Configuration", null);
+        TextView b = chip("Lancer");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { SetupActivity.start(HubActivity.this); }
         });
@@ -794,31 +794,31 @@ public class HubActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getPackageName())));
         } catch (RuntimeException e) {
-            Toast.makeText(this, "Couldn't open the uninstaller", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Impossible d'ouvrir la désinstallation", Toast.LENGTH_SHORT).show();
         }
     }
 
     private View resetCard() {
-        LinearLayout card = card("Reset or remove", null);
+        LinearLayout card = card("Réinitialiser ou retirer", null);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView reset = chip("Reset settings");
+        TextView reset = chip("Réinitialiser");
         reset.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                BinnacleDialog.show(HubActivity.this, "Reset settings?",
-                        "Binnacle's settings go back to how they started and the dash restarts.\nDownloaded car images are kept.",
-                        new String[]{"Cancel", "Reset"}, true, new BinnacleDialog.Choice() {
+                BinnacleDialog.show(HubActivity.this, "Réinitialiser les réglages ?",
+                        "Les réglages de Binnacle reviennent à ceux du départ et l'affichage redémarre.\nLes images de voiture téléchargées sont gardées.",
+                        new String[]{"Annuler", "Réinitialiser"}, true, new BinnacleDialog.Choice() {
                             @Override public void chosen(int index) { if (index == 1) resetSettings(); }
                         });
             }
         });
-        TextView remove = chip("Remove Binnacle");
+        TextView remove = chip("Retirer Binnacle");
         remove.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                BinnacleDialog.show(HubActivity.this, "Remove Binnacle?",
-                        "The unit goes back to the stock dash, with its camera screen and pop-ups.\n"
-                                + "The unit locks again after a restart.",
-                        new String[]{"Cancel", "Remove"}, true, new BinnacleDialog.Choice() {
+                BinnacleDialog.show(HubActivity.this, "Retirer Binnacle ?",
+                        "L'appareil revient à l'écran d'origine, avec sa caméra et ses messages.\n"
+                                + "L'appareil se verrouille de nouveau après un redémarrage.",
+                        new String[]{"Annuler", "Retirer"}, true, new BinnacleDialog.Choice() {
                             @Override public void chosen(int index) {
                                 if (index != 1) return;
                                 // undo what only Binnacle replaces (camera, pop-ups), then Android's uninstaller
@@ -844,9 +844,9 @@ public class HubActivity extends Activity {
                                             @Override public void run() {
                                                 if (stockBtOff && !cameraOff && !adbStaysOn) {
                                                     // ZLink can't connect without it, and nothing in the stock dash turns it back on
-                                                    BinnacleDialog.show(HubActivity.this, "Stock Bluetooth still off",
-                                                            "ZLink can't connect without it. Fix: docs/UNIT-CHANGES.md.",
-                                                            new String[]{"Cancel", "Remove anyway"}, true, new BinnacleDialog.Choice() {
+                                                    BinnacleDialog.show(HubActivity.this, "Bluetooth d'origine encore coupé",
+                                                            "ZLink ne peut pas se connecter sans lui. Solution : docs/UNIT-CHANGES.md.",
+                                                            new String[]{"Annuler", "Retirer quand même"}, true, new BinnacleDialog.Choice() {
                                                                 @Override public void chosen(int i) { if (i == 1) uninstall(); }
                                                             });
                                                     return;
@@ -854,13 +854,13 @@ public class HubActivity extends Activity {
                                                 if (!cameraOff && !adbStaysOn) { uninstall(); return; }
                                                 // without Binnacle the camera wouldn't open on Drive at all (Codex), and
                                                 // ADB kept on would be open to the Wi-Fi after every restart (Codex)
-                                                String what = cameraOff && adbStaysOn ? "Stock camera still off, ADB still on"
-                                                        : cameraOff ? "Stock camera still off" : "ADB still on after a restart";
-                                                String why = cameraOff && adbStaysOn ? "The camera won't open on Drive, and the unit stays open to the Wi-Fi."
-                                                        : cameraOff ? "It won't open on Drive without Binnacle." : "The unit stays open to the Wi-Fi without Binnacle.";
+                                                String what = cameraOff && adbStaysOn ? "Caméra d'origine encore coupée, ADB encore actif"
+                                                        : cameraOff ? "Caméra d'origine encore coupée" : "ADB encore actif après un redémarrage";
+                                                String why = cameraOff && adbStaysOn ? "La caméra ne s'ouvrira pas en D, et l'appareil reste ouvert au Wi-Fi."
+                                                        : cameraOff ? "Elle ne s'ouvrira pas en D sans Binnacle." : "L'appareil reste ouvert au Wi-Fi sans Binnacle.";
                                                 BinnacleDialog.show(HubActivity.this, what,
-                                                        why + " Fix: docs/UNIT-CHANGES.md.",
-                                                        new String[]{"Cancel", "Remove anyway"}, true, new BinnacleDialog.Choice() {
+                                                        why + " Solution : docs/UNIT-CHANGES.md.",
+                                                        new String[]{"Annuler", "Retirer quand même"}, true, new BinnacleDialog.Choice() {
                                                             @Override public void chosen(int i) { if (i == 1) uninstall(); }
                                                         });
                                             }
@@ -900,9 +900,9 @@ public class HubActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (ok) { clearAndRestart(); return; }
-                        BinnacleDialog.show(HubActivity.this, "Stock camera still off",
-                                "It won't open on Drive after a reset. Fix: docs/UNIT-CHANGES.md.",
-                                new String[]{"Cancel", "Reset anyway"}, true, new BinnacleDialog.Choice() {
+                        BinnacleDialog.show(HubActivity.this, "Caméra d'origine encore coupée",
+                                "Elle ne s'ouvrira pas en D après la réinitialisation. Solution : docs/UNIT-CHANGES.md.",
+                                new String[]{"Annuler", "Réinitialiser quand même"}, true, new BinnacleDialog.Choice() {
                                     @Override public void chosen(int i) { if (i == 1) clearAndRestart(); }
                                 });
                     }
@@ -947,14 +947,14 @@ public class HubActivity extends Activity {
 
     private View switchCard(String title, String summary, final String key, boolean def) {
         LinearLayout card = card(title, summary);
-        final TextView b = chip(prefs.getBoolean(key, def) ? "On" : "Off");
+        final TextView b = chip(prefs.getBoolean(key, def) ? "Oui" : "Non");
         b.setSelected(prefs.getBoolean(key, def));
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 boolean now = !b.isSelected();
                 prefs.edit().putBoolean(key, now).apply();
                 b.setSelected(now);
-                b.setText(now ? "On" : "Off");
+                b.setText(now ? "Oui" : "Non");
                 // unit setup may have turned the stock camera screen off: it has to come back when the
                 // stock camera is chosen (Codex) or the dash stops showing the camera (audit #2)
                 boolean cameraGone = now ? "auto_camera".equals(key) : "dash_camera".equals(key);
@@ -986,7 +986,7 @@ public class HubActivity extends Activity {
                     @Override public void run() {
                         if (isFinishing() || isDestroyed()) return;   // the Hub was closed meanwhile
                         if (problem != null) {
-                            if (on) Toast.makeText(HubActivity.this, "It may not start by itself: " + problem, Toast.LENGTH_LONG).show();
+                            if (on) Toast.makeText(HubActivity.this, "Il pourrait ne pas démarrer tout seul : " + problem, Toast.LENGTH_LONG).show();
                         } else if (restart) {
                             confirmRestart();
                         }
@@ -1003,7 +1003,7 @@ public class HubActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (!ok) Toast.makeText(HubActivity.this,
-                                "Stock camera is off: turn it on in Settings → Unit", Toast.LENGTH_LONG).show();
+                                "Caméra d'origine coupée : à remettre dans Applis → Appareil", Toast.LENGTH_LONG).show();
                     }
                 });
             }
@@ -1054,7 +1054,15 @@ public class HubActivity extends Activity {
      * or a Download button that fetches the pack from the project's GitHub release (CarPacks).
      */
     /** The colour as shown: the stock name "silver" is the dark grey paint. */
-    private static String colourName(String colour) { return "silver".equals(colour) ? "dark grey" : colour; }
+    private static String colourName(String colour) { 
+        switch (colour) {
+            case "white": return "blanc";
+            case "red": return "rouge";
+            case "blue": return "bleu";
+            case "black": return "noir";
+            default: return "gris foncé";
+        }
+    }
 
     /**
      * Car colour for the images: Auto uses what the car reports (shown in the summary), or pick one
@@ -1063,8 +1071,8 @@ public class HubActivity extends Activity {
     private View carColourCard() {
         int reported = DashApp.get(this).car.carColour;
         String summary = reported >= 0 && reported < CarPacks.COLOURS.length
-                ? "Auto: " + colourName(CarPacks.COLOURS[reported]) + ", from the car" : "Auto: from the car (not reported yet)";
-        LinearLayout card = card("Car colour", summary);
+                ? "Auto : " + colourName(CarPacks.COLOURS[reported]) + ", d'après la voiture" : "Auto : d'après la voiture (pas encore reçue)";
+        LinearLayout card = card("Couleur de la voiture", summary);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         final String current = prefs.getString("car_colour", "auto");
@@ -1121,19 +1129,19 @@ public class HubActivity extends Activity {
         int c = app.carColour();
         packCardColour = c;
         if (c < 0) {                                   // not reported yet: don't guess a colour to fetch
-            card.addView(imagesLine("Images: waiting for the car to report its colour", 0));
+            card.addView(imagesLine("Images : en attente de la couleur envoyée par la voiture", 0));
             return;
         }
         final String colour = c >= 0 && c < CarPacks.COLOURS.length ? CarPacks.COLOURS[c] : "silver";
         final String hand = app.artSet();   // the tab rebuilds when the model or side changes
         String what = (app.modelY() ? "Model Y, " : "Model 3, ") + colourName(colour)
-                + (hand.endsWith("lhd") ? ", left-hand drive" : ", right-hand drive");
+                + (hand.endsWith("lhd") ? ", volant à gauche" : ", volant à droite");
         // built in: nothing to do, so a status line and no button (owner, 1 Dec: a "Built in" button did nothing)
         if (CarPacks.bundled(this, hand, colour) && !CarPacks.downloaded(this, hand, colour)) {
-            card.addView(imagesLine("Images: " + what, BUILT_IN));
+            card.addView(imagesLine("Images : " + what, BUILT_IN));
             return;
         }
-        card.addView(imagesLine("Images: " + what, 0));
+        card.addView(imagesLine("Images : " + what, 0));
         final TextView b = chip("…");
         final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -1142,7 +1150,7 @@ public class HubActivity extends Activity {
                 boolean busy = CarPacks.downloading(hand, colour);
                 b.setEnabled(!busy && (!bundled || got));
                 b.setSelected(bundled || got);
-                b.setText(busy ? "Downloading…" : got ? "Remove" : bundled ? "Built in" : "Download");
+                b.setText(busy ? "Téléchargement…" : got ? "Retirer" : bundled ? "Intégrées" : "Télécharger");
             }
         };
         refresh.run();
@@ -1155,7 +1163,7 @@ public class HubActivity extends Activity {
                     return;
                 }
                 b.setEnabled(false);
-                b.setText("Downloading…");
+                b.setText("Téléchargement…");
                 new Thread(new Runnable() {
                     @Override public void run() {
                         String err = null;
@@ -1163,7 +1171,7 @@ public class HubActivity extends Activity {
                             CarPacks.download(HubActivity.this, hand, colour, new CarPacks.Progress() {
                                 @Override public void onProgress(final long bytes) {
                                     main.post(new Runnable() {
-                                        @Override public void run() { b.setText(Math.max(1, bytes >> 20) + " MB…"); }
+                                        @Override public void run() { b.setText(Math.max(1, bytes >> 20) + " Mo…"); }
                                     });
                                 }
                             });
@@ -1176,7 +1184,7 @@ public class HubActivity extends Activity {
                         main.post(new Runnable() {
                             @Override public void run() {
                                 if (problem == null) app.reloadArt();
-                                else Toast.makeText(app, "Couldn't download: " + problem, Toast.LENGTH_LONG).show();
+                                else Toast.makeText(app, "Téléchargement impossible : " + problem, Toast.LENGTH_LONG).show();
                                 app.notifyChanged(DashApp.PACKS_CHANGED);   // refreshes the card on screen, even a newer one
                             }
                         });
@@ -1199,7 +1207,7 @@ public class HubActivity extends Activity {
      * off here can still turn it back on (the dash-local-writes undo rule).
      */
     private View btAutoConnectCard(boolean hideWhileOn) {
-        final LinearLayout card = card("Bluetooth auto-connect", "Reconnect the phone when the car wakes");
+        final LinearLayout card = card("Connexion Bluetooth automatique", "Reconnecte le téléphone au réveil de la voiture");
         final TextView b = chip("…");
         b.setEnabled(false);
         if (hideWhileOn) {
@@ -1209,7 +1217,7 @@ public class HubActivity extends Activity {
                 @Override public void beforeTextChanged(CharSequence t, int st, int c, int a) { }
                 @Override public void onTextChanged(CharSequence t, int st, int bf, int c) { }
                 @Override public void afterTextChanged(android.text.Editable t) {
-                    if (card.getVisibility() == View.GONE && "Off".contentEquals(t)) card.setVisibility(View.VISIBLE);
+                    if (card.getVisibility() == View.GONE && "Non".contentEquals(t)) card.setVisibility(View.VISIBLE);
                 }
             });
         }
@@ -1250,10 +1258,10 @@ public class HubActivity extends Activity {
                 b.post(new Runnable() {
                     @Override public void run() {
                         b.setEnabled(true);
-                        if (NO_ADB.equals(problem)) { b.setText("Needs network ADB"); return; }
-                        if (problem != null) { b.setText(set == null ? "Couldn't read" : "Couldn't change"); return; }
+                        if (NO_ADB.equals(problem)) { b.setText("Nécessite l'ADB réseau"); return; }
+                        if (problem != null) { b.setText(set == null ? "Lecture impossible" : "Changement impossible"); return; }
                         b.setSelected(shown);
-                        b.setText(shown ? "On" : "Off");
+                        b.setText(shown ? "Oui" : "Non");
                     }
                 });
             }
@@ -1262,8 +1270,8 @@ public class HubActivity extends Activity {
 
     /** After Name the dash Batmobile: an iPhone set up with the old CarPlay names needs to connect again. */
     private void namesChanged() {
-        BinnacleDialog.show(this, "Dash renamed",
-                "If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings and connect again.",
+        BinnacleDialog.show(this, "Écran renommé",
+                "Si CarPlay ne se connecte pas, oubliez la voiture dans les réglages CarPlay de l'iPhone, puis reconnectez-le.",
                 new String[]{"OK"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) { }
                 });
@@ -1271,16 +1279,16 @@ public class HubActivity extends Activity {
 
     /** After a Unit setup change that needs a restart: asks, then restarts the unit (owner, 3 Dec). */
     private void confirmRestart() {
-        BinnacleDialog.show(this, "Restart the unit?", "Needed to finish this change.",
-                new String[]{"Later", "Restart"}, true, new BinnacleDialog.Choice() {
+        BinnacleDialog.show(this, "Redémarrer l'appareil ?", "Nécessaire pour terminer ce changement.",
+                new String[]{"Plus tard", "Redémarrer"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) {
                         if (index != 1) {
-                            Toast.makeText(HubActivity.this, "Restart the unit to finish", Toast.LENGTH_LONG).show();
+                            Toast.makeText(HubActivity.this, "Redémarrez l'appareil pour terminer", Toast.LENGTH_LONG).show();
                             return;
                         }
                         // Park only, as for updates: the dash is dark for the whole restart
                         if (DashApp.get(HubActivity.this).car.gear != CarState.GEAR_P) {
-                            Toast.makeText(HubActivity.this, "Restart in Park", Toast.LENGTH_LONG).show();
+                            Toast.makeText(HubActivity.this, "Redémarrez une fois en P", Toast.LENGTH_LONG).show();
                             return;
                         }
                         new Thread(new Runnable() {
@@ -1290,7 +1298,7 @@ public class HubActivity extends Activity {
                                 } catch (final Exception e) {
                                     runOnUiThread(new Runnable() {
                                         @Override public void run() {
-                                            Toast.makeText(HubActivity.this, "Couldn't restart: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                            Toast.makeText(HubActivity.this, "Redémarrage impossible : " + e.getMessage(), Toast.LENGTH_LONG).show();
                                         }
                                     });
                                 }
@@ -1307,12 +1315,12 @@ public class HubActivity extends Activity {
      * dash's Android Bluetooth) is the one the car should pair with.
      */
     private View pairCarCard() {
-        LinearLayout card = card("Repair Bluetooth to car", null);   // title only (owner, 11 Dec)
-        TextView b = chip("Pair");
+        LinearLayout card = card("Associer le Bluetooth à la voiture", "« Repair Bluetooth to car » dans Ruban LED 1.3");
+        TextView b = chip("Associer");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 android.content.Intent i = BluetoothName.pairIntent();
-                if (i == null) Toast.makeText(HubActivity.this, "Turn on Android Bluetooth in Unit setup first", Toast.LENGTH_LONG).show();
+                if (i == null) Toast.makeText(HubActivity.this, "Activez d'abord le Bluetooth Android dans « Réglages de l'appareil »", Toast.LENGTH_LONG).show();
                 else Launch.start(HubActivity.this, i, true);
             }
         });
@@ -1326,8 +1334,8 @@ public class HubActivity extends Activity {
      * from a screenshot of this card. UnitSetup holds the pinned commands; this only shows them.
      */
     private View unitSetupCard() {
-        final LinearLayout card = card("Unit setup", null);
-        final TextView state = text("Checking…", 13, Style.MUTED);
+        final LinearLayout card = card("Réglages de l'appareil", null);
+        final TextView state = text("Vérification…", 13, Style.MUTED);
         card.addView(state);
         final LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -1350,24 +1358,24 @@ public class HubActivity extends Activity {
     private void showUnitSetup(UnitSetup.Status st, final TextView state, final LinearLayout rows) {
         rows.removeAllViews();
         if (!st.reachable) {
-            state.setText(st.problem != null ? "Couldn't read: " + st.problem : "Locked. Run setup to unlock");
+            state.setText(st.problem != null ? "Lecture impossible : " + st.problem : "Verrouillé. Lancez la configuration pour déverrouiller");
             state.setTextColor(Style.WARN);
         } else if (st.openToWifi && !st.root) {
             // the firewall needs root; without it the unlock ends at the next restart unless it is kept (issue #90)
             state.setText(st.isOn(UnitSetup.Change.ADB_KEEP)
-                    ? "Open to the Wi-Fi, also after a restart: this unit has no root"
-                    : "Unlocked, but open to the Wi-Fi until a restart: this unit has no root");
+                    ? "Ouvert au Wi-Fi, même après un redémarrage : appareil sans accès root"
+                    : "Déverrouillé, mais ouvert au Wi-Fi jusqu'au redémarrage : appareil sans accès root");
             state.setTextColor(Style.WARN);
         } else if (st.openToWifi) {
             // the unit answers, but the rule keeping ADB off the Wi-Fi didn't go in
-            state.setText("Unlocked, but open to the Wi-Fi. Turn off \"Keep the unit unlocked\" and restart");
+            state.setText("Déverrouillé, mais ouvert au Wi-Fi. Mettez « Garder l'appareil déverrouillé » sur Non et redémarrez");
             state.setTextColor(Style.WARN);
         } else if (st.isOn(UnitSetup.Change.ADB_KEEP) && !Launch.isDefaultHome(this)) {
             // the rule goes in when the dash starts; without Binnacle as Home it may not start at boot
-            state.setText("Unlocked, but open to the Wi-Fi after a restart: make Binnacle the Home app");
+            state.setText("Déverrouillé, mais ouvert au Wi-Fi après un redémarrage : mettez Binnacle en écran d'accueil");
             state.setTextColor(Style.WARN);
         } else {
-            state.setText("✓  Unlocked");
+            state.setText("✓  Déverrouillé");
             state.setTextColor(Style.GOOD);
         }
         for (final UnitSetup.Change ch : UnitSetup.Change.values()) {
@@ -1380,10 +1388,10 @@ public class HubActivity extends Activity {
             label.setOrientation(LinearLayout.VERTICAL);
             // the switch says whether it's on; no tick as well (owner, 1 Dec: a tick and an On read as two things)
             label.addView(text(ch.title, 14, Style.FG));
-            if (ch.blocked(st)) label.addView(text("Needs root, which this unit doesn't have", 12, Style.MUTED));
-            else if (ch.untested()) label.addView(text("Not tested on this unit's software yet", 12, Style.MUTED));
+            if (ch.blocked(st)) label.addView(text("Nécessite l'accès root, absent sur cet appareil", 12, Style.MUTED));
+            else if (ch.untested()) label.addView(text("Pas encore testé sur le logiciel de cet appareil", 12, Style.MUTED));
             row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            final TextView b = chip(on ? "On" : "Off");
+            final TextView b = chip(on ? "Oui" : "Non");
             b.setSelected(on);
             // BT_NAME needs no shell (on == null), so it works without the unit's ADB too
             b.setEnabled((st.reachable || ch.on == null) && !ch.blocked(st));
@@ -1392,11 +1400,11 @@ public class HubActivity extends Activity {
                     final boolean want = !b.isSelected();
                     if (want && ch == UnitSetup.Change.STOCK_CAMERA && !UnitSetup.dashTakesOverCamera(HubActivity.this)) {
                         // nothing would open a camera on Drive
-                        Toast.makeText(HubActivity.this, "Needs the dash camera on, Binnacle as Home and Display over other apps", Toast.LENGTH_LONG).show();
+                        Toast.makeText(HubActivity.this, "Il faut la caméra dans Binnacle, Binnacle en écran d'accueil et l'affichage par-dessus les autres applis", Toast.LENGTH_LONG).show();
                         return;
                     }
                     b.setEnabled(false);
-                    b.setText("Working…");
+                    b.setText("En cours…");
                     new Thread(new Runnable() {
                         @Override public void run() {
                             String err = null;
@@ -1408,7 +1416,7 @@ public class HubActivity extends Activity {
                             final String problem = err;
                             b.post(new Runnable() {
                                 @Override public void run() {
-                                    if (problem != null) Toast.makeText(HubActivity.this, "Couldn't change: " + problem, Toast.LENGTH_LONG).show();
+                                    if (problem != null) Toast.makeText(HubActivity.this, "Changement impossible : " + problem, Toast.LENGTH_LONG).show();
                                     else if (ch.needsRestart) confirmRestart();
                                     else if (ch == UnitSetup.Change.BT_NAME) namesChanged();
                                     refreshUnitSetup(state, rows);
@@ -1433,35 +1441,35 @@ public class HubActivity extends Activity {
      * (CanAppCheck).
      */
     private View thisUnitCard() {
-        final LinearLayout card = card("This unit", null);
-        card.addView(infoLine("Software " + UnitSetup.software(), UnitSetup.testedSoftware() ? TESTED : NOT_TESTED));
+        final LinearLayout card = card("Cet appareil", null);
+        card.addView(infoLine("Logiciel " + UnitSetup.software(), UnitSetup.testedSoftware() ? TESTED : NOT_TESTED));
         card.addView(infoLine(androidVersion(), 0));
-        String carplay = UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? versionOf(UnitSetup.XCERTPLAY) : "not installed";
+        String carplay = UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? versionOf(UnitSetup.XCERTPLAY) : "non installé";
         card.addView(infoLine("Binnacle " + versionName() + " · CarPlay " + carplay, 0));
         final String version = CanAppCheck.version(this);
         if (version != null) {
             boolean allowed = CanAppCheck.allowed(this, prefs);
-            final TextView can = infoLine("CAN app " + version,
+            final TextView can = infoLine("Appli CAN " + version,
                     CanAppCheck.known(version) ? TESTED : allowed ? ALLOWED : NOT_TESTED);
             card.addView(can);
             if (!allowed) {
-                final TextView note = text("Car data starts once allowed", 12, Style.MUTED);
+                final TextView note = text("Les données de la voiture arrivent après l'autorisation", 12, Style.MUTED);
                 card.addView(note);
-                final TextView b = chip("Allow");
+                final TextView b = chip("Autoriser");
                 b.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         prefs.edit().putString(CanAppCheck.ALLOWED_KEY, version).apply();   // DashApp subscribes
                         b.setEnabled(false);
-                        b.setText("Allowed");
-                        can.setText(infoText("CAN app " + version, ALLOWED));
+                        b.setText("Autorisé");
+                        can.setText(infoText("Appli CAN " + version, ALLOWED));
                         note.setVisibility(View.GONE);
                     }
                 });
                 card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
             }
         }
-        card.addView(infoLine("Storage " + storage(), 0));
-        card.addView(infoLine("Memory " + memory(), 0));
+        card.addView(infoLine("Stockage " + storage(), 0));
+        card.addView(infoLine("Mémoire " + memory(), 0));
         return card;
     }
 
@@ -1477,7 +1485,7 @@ public class HubActivity extends Activity {
     /** The line, then its mark in colour: "✓ Tested" (green), "✓ Allowed by you", "Not tested yet" (amber). */
     private CharSequence infoText(String s, int mark) {
         if (mark == 0) return s;
-        String tag = mark == TESTED ? "✓ Tested" : mark == ALLOWED ? "✓ Allowed by you" : mark == BUILT_IN ? "✓ Built in" : "Not tested yet";
+        String tag = mark == TESTED ? "✓ Testé" : mark == ALLOWED ? "✓ Autorisé par vous" : mark == BUILT_IN ? "✓ Intégrées" : "Pas encore testé";
         int colour = mark == TESTED || mark == BUILT_IN ? Style.GOOD : mark == ALLOWED ? Style.FG : Style.WARN;
         android.text.SpannableString sp = new android.text.SpannableString(s + "  " + tag);
         sp.setSpan(new android.text.style.ForegroundColorSpan(colour), s.length() + 2, sp.length(), 0);
@@ -1497,8 +1505,8 @@ public class HubActivity extends Activity {
      * itself (AdbFirewall); on lets a computer on the same Wi-Fi connect, for working on the unit.
      */
     private View networkAdbCard() {
-        LinearLayout card = card("Network ADB (Android Debug Bridge)", "Allows a computer on the Wi-Fi to control the unit");
-        final TextView b = chip(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT) ? "On" : "Off");
+        LinearLayout card = card("ADB réseau", "Permet à un ordinateur du Wi-Fi de piloter l'appareil");
+        final TextView b = chip(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT) ? "Oui" : "Non");
         b.setSelected(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT));
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1515,7 +1523,7 @@ public class HubActivity extends Activity {
                     }
                 }, "adb-firewall-wait").start();
                 b.setSelected(now);
-                b.setText(now ? "On" : "Off");
+                b.setText(now ? "Oui" : "Non");
             }
         });
         card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
@@ -1529,7 +1537,7 @@ public class HubActivity extends Activity {
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 b.setEnabled(false);
-                b.setText("Working…");
+                b.setText("En cours…");
                 // xcertplay stops first: Wi-Fi off and on alone looks like a dropped link, and it
                 // reconnected at once (owner, 13 Nov)
                 if (cmd == LocalShell.Command.END_CARPLAY) DashApp.get(HubActivity.this).endCarPlaySession();
@@ -1538,11 +1546,11 @@ public class HubActivity extends Activity {
                         String result;
                         try {
                             LocalShell.run(cmd);
-                            result = "Done";
+                            result = "Terminé";
                         } catch (java.net.ConnectException e) {
                             // a fresh unit has no network ADB: for End CarPlay, Android's Wi-Fi screen does
                             // the same job by hand (Wi-Fi off and on)
-                            result = cmd == LocalShell.Command.END_CARPLAY ? "Turn Wi-Fi off and on" : "Needs network ADB";
+                            result = cmd == LocalShell.Command.END_CARPLAY ? "Coupez puis remettez le Wi-Fi" : "Nécessite l'ADB réseau";
                             if (cmd == LocalShell.Command.END_CARPLAY) b.post(new Runnable() {
                                 @Override public void run() {
                                     try {
@@ -1553,7 +1561,7 @@ public class HubActivity extends Activity {
                                 }
                             });
                         } catch (Exception e) {
-                            result = "Couldn't: " + e.getMessage();
+                            result = "Impossible : " + e.getMessage();
                         }
                         final String shown = result;
                         b.post(new Runnable() {
@@ -1577,8 +1585,8 @@ public class HubActivity extends Activity {
      * Camera tab rebuilds on return, so the card goes once it is on.
      */
     private View overlayCard() {
-        LinearLayout card = card("Allow over other apps", "So the camera can open over CarPlay");
-        TextView b = chip("Allow");
+        LinearLayout card = card("Autoriser par-dessus les autres applis", "Pour que la caméra s'ouvre par-dessus CarPlay");
+        TextView b = chip("Autoriser");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Launch.overAppsSetting(HubActivity.this);
@@ -1611,9 +1619,9 @@ public class HubActivity extends Activity {
      */
     private View updateCard() {
         // Play Protect: Google's scan prompt on apps from outside the Play Store (owner, 8 Nov)
-        LinearLayout card = card("Updates", "Binnacle " + versionName() + " · checks GitHub over Wi-Fi\n"
-                + "If Google Play Protect asks, tap Install anyway");
-        final TextView b = chip("Check for updates");
+        LinearLayout card = card("Mises à jour", "Binnacle " + versionName() + " · vérifiées sur GitHub en Wi-Fi\n"
+                + "Si Google Play Protect demande, touchez Installer quand même");
+        final TextView b = chip("Vérifier");
         b.setOnClickListener(new View.OnClickListener() {
             // every tap reads the release info again: a release published since the last check
             // would otherwise fail its checksum on every retry
@@ -1639,8 +1647,8 @@ public class HubActivity extends Activity {
                 String stage = Updater.stage;
                 if (stage == null) {
                     b.setEnabled(true);
-                    b.setText(offered == null ? "Check for updates"
-                            : needsUpdate(offered) ? "Update to " + offered.versionName : "Up to date");
+                    b.setText(offered == null ? "Vérifier"
+                            : needsUpdate(offered) ? "Installer la " + offered.versionName : "À jour");
                     bar.setVisibility(View.GONE);
                     return;
                 }
@@ -1678,7 +1686,7 @@ public class HubActivity extends Activity {
     /** Reads the latest release's info, then asks if it is newer. */
     private void check(final TextView b) {
         b.setEnabled(false);
-        b.setText("Checking…");
+        b.setText("Vérification…");
         new Thread(new Runnable() {
             @Override public void run() {
                 Updater.Release found = null;
@@ -1697,8 +1705,8 @@ public class HubActivity extends Activity {
                             return;
                         }
                         if (r == null) {
-                            Toast.makeText(HubActivity.this, "Couldn't check for updates: " + problem
-                                    + "\nIs the dash on Wi-Fi?", Toast.LENGTH_LONG).show();
+                            Toast.makeText(HubActivity.this, "Vérification impossible : " + problem
+                                    + "\nL'écran est-il connecté au Wi-Fi ?", Toast.LENGTH_LONG).show();
                         } else {
                             offered = r;
                         }
@@ -1718,10 +1726,10 @@ public class HubActivity extends Activity {
     private void offerUpdate(final Updater.Release r) {
         boolean dash = r.versionCode > Updater.installedCode(this);
         boolean carplay = carplayNeedsUpdate(r);
-        String body = dash && carplay ? "Android asks twice: CarPlay first, then Binnacle."
-                : carplay ? "This updates CarPlay." : "See the release page for details.";
-        BinnacleDialog.show(this, "Update Binnacle to " + r.versionName + "?", body,
-                new String[]{"Not now", "Update"}, true, new BinnacleDialog.Choice() {
+        String body = dash && carplay ? "Android demande deux fois : CarPlay d'abord, puis Binnacle."
+                : carplay ? "Ceci met CarPlay à jour." : "Le détail est sur la page de la version.";
+        BinnacleDialog.show(this, "Passer Binnacle en " + r.versionName + " ?", body,
+                new String[]{"Pas maintenant", "Installer"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) {
                         if (index == 1) beginUpdate(r);
                     }
@@ -1764,13 +1772,13 @@ public class HubActivity extends Activity {
             pendingUpdate = r;
             pendingCarplay = carplay;
             pendingDashNext = dashNext;
-            Toast.makeText(this, "Turn on \"Allow from this source\", then go back", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Activez « Autoriser cette source », puis revenez", Toast.LENGTH_LONG).show();
             try {
                 startActivity(new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES",
                         android.net.Uri.parse("package:" + getPackageName())));
             } catch (RuntimeException e) {
                 pendingUpdate = null;
-                Toast.makeText(HubActivity.this, "Couldn't open the setting: Android settings → Apps → Binnacle → Install unknown apps",
+                Toast.makeText(HubActivity.this, "Réglage introuvable : Paramètres Android → Applis → Binnacle → Installer des applis inconnues",
                         Toast.LENGTH_LONG).show();
             }
             return;
@@ -1780,8 +1788,8 @@ public class HubActivity extends Activity {
 
     /** About: who made it and where it lives; the button opens the full About pop-up. */
     private View aboutCard() {
-        LinearLayout card = card("About", "Binnacle " + versionName() + " · Made by Lotech");
-        TextView b = chip("About Binnacle");
+        LinearLayout card = card("À propos", "Binnacle " + versionName() + " · Créé par Lotech");
+        TextView b = chip("À propos de Binnacle");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showAbout(); }
         });
@@ -1806,27 +1814,27 @@ public class HubActivity extends Activity {
         String installed = "";
         try {
             long t = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
-            installed = ", installed " + new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.UK).format(new java.util.Date(t));
+            installed = ", installée le " + new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.FRANCE).format(new java.util.Date(t));
         } catch (PackageManager.NameNotFoundException ignored) {
             // no date
         }
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        String feed = app.feedProblem() == null ? "receiving" : app.feedProblem();
-        String logger = !app.loggerInstalled() ? "not installed" : app.loggerRecording() ? "installed, recording" : "installed";
-        String app1 = "Made by Lotech, fork by guillaume-rbe\n"
+        String feed = app.feedProblem() == null ? "reçues" : app.feedProblem();
+        String logger = !app.loggerInstalled() ? "non installé" : app.loggerRecording() ? "installé, enregistre" : "installé";
+        String app1 = "Créé par Lotech, version de guillaume-rbe\n"
                 + "github.com/guillaume-rbe/binnacle\n"
-                + "A read-only dash: it only listens to the car and never sends anything to it.\n\n"
-                + "3D models (CC BY 4.0, modified)\n"
-                + "Model 3: \"Tesla 2018 Model 3\" by Ameer Studio\n"
-                + "Model Y: \"2021 Tesla Model Y\" by tonielpro520";
+                + "Il écoute seulement la voiture et ne lui envoie jamais rien.\n\n"
+                + "Modèles 3D (CC BY 4.0, modifiés)\n"
+                + "Model 3 : « Tesla 2018 Model 3 » par Ameer Studio\n"
+                + "Model Y : « 2021 Tesla Model Y » par tonielpro520";
         String unit = androidVersion() + "\n"
                 + "Firmware " + android.os.Build.DISPLAY.replace(" release-keys", "") + "\n"
-                + "Board " + android.os.Build.BOARD + " · screen " + dm.widthPixels + " × " + dm.heightPixels + ", " + dm.densityDpi + " dpi\n"
-                + "Memory " + memory() + "\n"
-                + "Storage " + storage() + "\n"
+                + "Carte " + android.os.Build.BOARD + " · écran " + dm.widthPixels + " × " + dm.heightPixels + ", " + dm.densityDpi + " dpi\n"
+                + "Mémoire " + memory() + "\n"
+                + "Stockage " + storage() + "\n"
                 + "GPS " + app.compass().summary() + "\n"
-                + "Car data: " + feed + "\n"
-                + "Drive logger: " + logger;
+                + "Données de la voiture : " + feed + "\n"
+                + "Enregistreur : " + logger;
 
         final android.app.Dialog d = new android.app.Dialog(this);
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
@@ -1855,7 +1863,7 @@ public class HubActivity extends Activity {
         names.addView(text("Version " + versionName() + installed, 13, Style.MUTED));
         head.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView close = chip("✕");
-        close.setContentDescription("Close");
+        close.setContentDescription("Fermer");
         close.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { d.dismiss(); }
         });
@@ -1869,7 +1877,7 @@ public class HubActivity extends Activity {
         cols.addView(aboutColumn("Binnacle", app1), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         View gap = new View(this);
         cols.addView(gap, new LinearLayout.LayoutParams(dp(24), 1));
-        cols.addView(aboutColumn("This unit", unit), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        cols.addView(aboutColumn("Cet appareil", unit), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         box.addView(cols);
 
         // the X is the only thing to press, so the wheel's OK closes straight away (no focus step first)
@@ -1894,10 +1902,10 @@ public class HubActivity extends Activity {
     /** RAM in use of the total, from Android's memory info. */
     private String memory() {
         android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        if (am == null) return "unknown";
+        if (am == null) return "inconnu";
         android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
-        return android.text.format.Formatter.formatShortFileSize(this, mi.totalMem - mi.availMem) + " used of "
+        return android.text.format.Formatter.formatShortFileSize(this, mi.totalMem - mi.availMem) + " utilisés sur "
                 + android.text.format.Formatter.formatShortFileSize(this, mi.totalMem);
     }
 
@@ -1906,10 +1914,10 @@ public class HubActivity extends Activity {
         try {
             android.os.StatFs fs = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
             long total = fs.getTotalBytes(), free = fs.getAvailableBytes();
-            return android.text.format.Formatter.formatShortFileSize(this, total - free) + " used of "
+            return android.text.format.Formatter.formatShortFileSize(this, total - free) + " utilisés sur "
                     + android.text.format.Formatter.formatShortFileSize(this, total);
         } catch (RuntimeException e) {
-            return "unknown";
+            return "inconnu";
         }
     }
 
@@ -1932,7 +1940,7 @@ public class HubActivity extends Activity {
         String[] names = {"8", "8.1", "9", "10", "11", "12", "12L", "13", "14", "15"};   // API 26..35
         String real = api >= 26 && api - 26 < names.length ? names[api - 26] : "API " + api;
         String label = android.os.Build.VERSION.RELEASE;
-        return "Android " + real + " (API " + api + ")" + (label.equals(real) ? "" : ", labelled " + label);
+        return "Android " + real + " (API " + api + ")" + (label.equals(real) ? "" : ", affiché " + label);
     }
 
     /** Cards one under another in a single grid cell, with the same gap as between grid cells. */
@@ -1950,9 +1958,9 @@ public class HubActivity extends Activity {
 
     private String carplayLayoutText() {
         String now = StockScreens.carplayLayout(this);
-        return (now == null ? "Current: unknown" : "Current: " + now)
-                + ". Recommended split: CarPlay on the left, so the speed sits on the right, away from the car's own speedo"
-                + " (or Full width). Change it in the stock dash: Settings, Screen display mode; the unit restarts to apply it.";
+        return (now == null ? "Actuelle : inconnue" : "Actuelle : " + now)
+                + ". Conseillée : CarPlay à gauche, donc la vitesse à droite"
+                + " (ou pleine largeur). À changer dans l'écran d'origine : Settings, Screen display mode ; l'appareil redémarre.";
     }
 
     // ---- building blocks ----

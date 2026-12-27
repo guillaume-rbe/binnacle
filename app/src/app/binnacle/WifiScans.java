@@ -132,7 +132,7 @@ final class WifiScans {
         if (attempt != rejoinAttempt || onWifi(context) || !wifiEnabled(context)) return;
         // CarPlay started since with scanning paused (and not overridden): no scan under it
         if (carplayNow && !overridden && prefs.getBoolean(KEY, DEFAULT)) return;
-        note.show("Looking for home Wi-Fi…", true);    // the note's own wait starts again
+        note.show("Recherche du Wi-Fi maison…", true);    // the note's own wait starts again
         SHELL.execute(new Runnable() {
             @Override public void run() {
                 try {
@@ -169,15 +169,15 @@ final class WifiScans {
      */
     static void rejoin(Context context, SharedPreferences prefs, final boolean carplayRunning, boolean pauseOverride, final Note note) {
         if (!supported()) {
-            note.show("Join Wi-Fi in Android's settings", false);
+            note.show("Wi-Fi à choisir dans Android", false);
             return;
         }
         if (carplayRunning && !pauseOverride && prefs.getBoolean(KEY, DEFAULT)) {
-            note.show("Wi-Fi scanning is paused while CarPlay runs", false);
+            note.show("Recherche en pause pendant CarPlay", false);
             return;
         }
         if (carplayRunning && pauseOverride) overridden = true;
-        note.show("Looking for home Wi-Fi…", true);   // straight away: the commands below take a few seconds
+        note.show("Recherche du Wi-Fi maison…", true);   // straight away: the commands below take a few seconds
         wanted = true;
         final int attempt = ++rejoinAttempt;
         SHELL.execute(new Runnable() {
@@ -207,9 +207,9 @@ final class WifiScans {
                         LocalShell.run(cmd);
                     }
                     ok = true;
-                    msg = "Looking for home Wi-Fi…";
+                    msg = "Recherche du Wi-Fi maison…";
                 } catch (Exception e) {
-                    msg = "Couldn't turn Wi-Fi on: " + e.getMessage();
+                    msg = "Wi-Fi impossible à activer : " + e.getMessage();
                 }
                 final String shown = msg;
                 final boolean done = ok;

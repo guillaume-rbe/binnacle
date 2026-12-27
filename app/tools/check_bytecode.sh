@@ -298,9 +298,9 @@ only '^android/media/AudioManager\.' 'app/binnacle/StartupVolume'
 never '^android/media/AudioManager\.(setParameters|setMode|setRingerMode|setMicrophoneMute|setSpeakerphoneOn|setBluetoothScoOn|startBluetoothSco|setStreamMute|setStreamSolo|setWiredHeadsetOn|adjustVolume|adjustSuggestedStreamVolume|setAllowedCapturePolicy)$|^android/media/AudioSystem'
 [ "$(refs '^android/media/AudioManager\.(setStreamVolume|adjustStreamVolume)$' | wc -l | tr -d ' ')" = 2 ] || bad "StartupVolume may set the music level and unmute it, once each"
 
-# Bluetooth: only BluetoothName (owner OK 2 Dec), PhoneAlerts (below) and BluetoothKeepOn (owner OK 9 Dec, below). BluetoothName: only the adapter's name and on/off state:
+# Bluetooth: only BluetoothName (owner OK 2 Dec) and BluetoothKeepOn (owner OK 9 Dec, below). BluetoothName: only the adapter's name and on/off state:
 # read them, and one setName between the two fixed names (its strings pinned below).
-only '^android/bluetooth/' 'app/binnacle/(BluetoothName|PhoneAlerts|BluetoothKeepOn)'
+only '^android/bluetooth/' 'app/binnacle/(BluetoothName|BluetoothKeepOn)'
 # BluetoothKeepOn (owner OK 9 Dec): reads the adapter's state and turns it back on, once, in turnOn.
 refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothKeepOn([$].*)?$/ && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getState|enable|ACTION_STATE_CHANGED|EXTRA_STATE|STATE_OFF|STATE_ON))?$/' | grep . >&2 \
     && bad "BluetoothKeepOn may only read the adapter's state and turn it on (above)"
@@ -313,22 +313,10 @@ only_method '^android/bluetooth/BluetoothAdapter\.setName$' 'app/binnacle/Blueto
 got=$(refs '^String:' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" { print $4 }' | sort -u | tr '\n' '|')
 [ "$got" = "String:A007|String:Android Bluetooth is off|String:Android kept the old name|String:Android refused the name|String:Batmobile|String:Bluetooth has another name|String:CarPlay|String:android.bluetooth.adapter.action.REQUEST_DISCOVERABLE|String:android.bluetooth.adapter.extra.DISCOVERABLE_DURATION|" ] \
     || bad "BluetoothName's strings changed: $got"
-# PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed over Bluetooth LE. Only these calls:
-# advertise, link, read the notification service, subscribe, and the one ANCS request.
-BT_OK='^android/bluetooth/(BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getBluetoothLeAdvertiser))?|BluetoothManager(\.openGattServer)?|BluetoothGattServer(\.close)?|BluetoothGattServerCallback(\.<init>)?|BluetoothGattCallback(\.<init>)?|BluetoothDevice(\.connectGatt)?|BluetoothGatt(\.(disconnect|close|discoverServices|getService|setCharacteristicNotification|writeDescriptor|writeCharacteristic))?|BluetoothGattService(\.getCharacteristic)?|BluetoothGattCharacteristic(\.(getUuid|getValue|getDescriptor|setValue|setWriteType))?|BluetoothGattDescriptor(\.(setValue|ENABLE_NOTIFICATION_VALUE))?|le/AdvertiseCallback(\.<init>)?|le/AdvertiseData([$]Builder(\.(<init>|addServiceUuid|build))?)?|le/AdvertiseSettings([$]Builder(\.(<init>|setAdvertiseMode|setTxPowerLevel|setConnectable|setTimeout|build))?)?|le/BluetoothLeAdvertiser(\.(startAdvertising|stopAdvertising))?)$'
-refs '^android/bluetooth/' | OK="$BT_OK" awk -F'\t' '$1 ~ /^app\/binnacle\/PhoneAlerts([$].*)?$/ && $4 !~ ENVIRON["OK"]' | grep . >&2 \
-    && bad "PhoneAlerts may only advertise, link, subscribe and ask for a notification (above)"
-[ "$(refs '^android/bluetooth/BluetoothGatt\.writeCharacteristic$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Control Point write allowed (PhoneAlerts.fetchNext)"
-only_method '^android/bluetooth/BluetoothGatt\.writeCharacteristic$' 'app/binnacle/PhoneAlerts' 'fetchNext'
-[ "$(refs '^android/bluetooth/BluetoothGattCharacteristic\.setValue$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one characteristic value set (PhoneAlerts.fetchNext)"
-only_method '^android/bluetooth/BluetoothGattCharacteristic\.setValue$' 'app/binnacle/PhoneAlerts' 'fetchNext'
-[ "$(refs '^android/bluetooth/BluetoothGatt\.writeDescriptor$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one descriptor write allowed (PhoneAlerts.subscribeNext)"
-only_method '^android/bluetooth/BluetoothGatt\.writeDescriptor$' 'app/binnacle/PhoneAlerts' 'subscribeNext'
-[ "$(refs '^app/binnacle/PhoneAlert\.request$' | wc -l | tr -d ' ')" = 1 ] || bad "PhoneAlert.request must be called exactly once (PhoneAlerts.fetchNext)"
-only_method '^app/binnacle/PhoneAlert\.request$' 'app/binnacle/PhoneAlerts' 'fetchNext'
-# the request's first byte is ANCS command 0 (GetNotificationAttributes); never 2 (act on it)
-req=$(printf '%s\n' "$TABLE" | awk -F'\t' '$1 == "app/binnacle/PhoneAlert" && $2 == "request" { print $3 }' | head -6 | tr '\n' ' ')
-[ "$req" = "bipush newarray dup iconst_0 iconst_0 bastore " ] || bad "PhoneAlert.request must start with command 0 (got: $req)"
+# No Bluetooth LE: lotech's PhoneAlerts was removed on 27 Dec 2026 (owner). No link to any device, and
+# no listening to the phone's notifications another way.
+never '^android/bluetooth/(le/|BluetoothGatt|BluetoothManager|BluetoothDevice|BluetoothSocket|BluetoothServerSocket|BluetoothProfile)'
+never '^android/service/notification/'
 
 
 # 8. No string anywhere that names a car-write path, even if nothing calls it yet.

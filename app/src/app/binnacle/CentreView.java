@@ -831,11 +831,11 @@ public class CentreView extends View {
     private void drawBadges(Canvas c) {
         String mode;
         switch (car.gear) {
-            case CarState.GEAR_D: mode = "DRIVE"; break;
-            case CarState.GEAR_R: mode = "REVERSE"; break;
-            case CarState.GEAR_N: mode = "NEUTRAL"; break;
-            case CarState.GEAR_P: mode = "PARKED"; break;
-            default: mode = "WAITING FOR CAR DATA";
+            case CarState.GEAR_D: mode = "MARCHE AVANT"; break;
+            case CarState.GEAR_R: mode = "MARCHE ARRIÈRE"; break;
+            case CarState.GEAR_N: mode = "POINT MORT"; break;
+            case CarState.GEAR_P: mode = "GARÉE"; break;
+            default: mode = "EN ATTENTE DE LA VOITURE";
         }
         // no gear or Autopilot chips any more (the left panel and the road show both; the owner, 30 Oct):
         // only "waiting for car data", problems, open doors and demo data
@@ -845,14 +845,14 @@ public class CentreView extends View {
         if (p != null) x = badge(c, x + 8, p.toUpperCase(), Style.BAD);   // before anything optional, so it is never pushed off
         // a drive logger must never run unnoticed (the owner, 31 Oct): always shown while it records,
         // kept short; an idle logger needs no chip (fewer chips, the owner, 1 Nov)
-        if (app.oldLoggerInstalled()) x = badge(c, x + 8, "OLD LOGGER", Style.BAD);
+        if (app.oldLoggerInstalled()) x = badge(c, x + 8, "ANCIEN ENREGISTREUR", Style.BAD);
         if (app.loggerRecording()) x = badge(c, x + 8, "● REC", Style.BAD);
         // open doors, boot or frunk: the parked car already shows them; the chip is only for the
         // driving view, or when the car render can't show them (none, or frames missing) (safety first)
         CarArt art = app.art();
         boolean onCar = blend == 0 && art != null && art.src != null && art.side != null && doorScene.canShow(car.doors);
         if (car.doors > 0 && !onCar) x = badge(c, x + 8, car.doorsText().toUpperCase(), Style.WARN);
-        if (app.isDemo()) x = badge(c, x + 8, "DEMO DATA", Style.WARN);
+        if (app.isDemo()) x = badge(c, x + 8, "DÉMONSTRATION", Style.WARN);
         // CarPlay connecting behind the dash shows on the dock's CarPlay button, not as a chip (owner, 1 Dec)
     }
 

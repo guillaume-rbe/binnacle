@@ -110,7 +110,7 @@ final class Updater {
 
     /** install() refused because a download is already running: that one carries on. */
     static final class Busy extends IOException {
-        Busy() { super("already updating"); }
+        Busy() { super("mise à jour déjà en cours"); }
     }
 
     /**
@@ -123,10 +123,10 @@ final class Updater {
      */
     static void start(Context c, final Release r, final boolean carplay, final boolean dashNext, boolean secondStep) {
         final Context app = c.getApplicationContext();
-        final String step = dashNext ? " · 1 of 2" : secondStep ? " · 2 of 2" : "";
+        final String step = dashNext ? " · 1 sur 2" : secondStep ? " · 2 sur 2" : "";
         final String name = carplay ? "CarPlay" : "Binnacle";
         final long total = Math.max(1, (carplay ? r.carplay : r).size);
-        show("Downloading " + name + step, 0);
+        show("Téléchargement de " + name + step, 0);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -136,13 +136,13 @@ final class Updater {
                             int now = (int) Math.min(1000, bytes * 1000 / total);
                             if (now / 5 == shown / 5) return;   // every half percent is plenty
                             shown = now;
-                            show("Downloading " + name + step, now);
+                            show("Téléchargement de " + name + step, now);
                         }
                         @Override public void written() {
                             // before the commit, so Android's answer (or a failed commit) comes after it
                             saveNext(app, dashNext ? r : null);
                             if (!carplay) prefs(app).edit().putBoolean(DASH_UPDATING, true).apply();
-                            show("Installing " + name + step, -1);   // Android's screen (and maybe Play Protect) next
+                            show("Installation de " + name + step, -1);   // Android's screen (and maybe Play Protect) next
                         }
                     });
                 } catch (Busy e) {
@@ -190,15 +190,15 @@ final class Updater {
     private static void carplayDone(Context c, boolean park) {
         if (prefs(c).getString(NEXT, null) == null) {
             finished(c);
-            Status.toast(c, "CarPlay updated");
+            Status.toast(c, "CarPlay est à jour");
         } else if (park) {
             Release next = takeNext(c);
-            Status.toast(c, "CarPlay updated. Now Binnacle…");
+            Status.toast(c, "CarPlay est à jour. Au tour de Binnacle…");
             if (next != null) start(c, next, false, false, true);
         } else {
             prefs(c).edit().putBoolean(NEXT_READY, true).apply();
-            show("Binnacle next, in Park · 2 of 2", -1);
-            Status.toast(c, "CarPlay updated. Binnacle updates in Park");
+            show("Binnacle ensuite, en P · 2 sur 2", -1);
+            Status.toast(c, "CarPlay est à jour. Binnacle le sera une fois en P");
         }
     }
 
@@ -262,7 +262,7 @@ final class Updater {
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     text.write(buf, 0, n);
-                    if (text.size() > MAX_INFO_BYTES) throw new IOException("update info too large");
+                    if (text.size() > MAX_INFO_BYTES) throw new IOException("informations de mise à jour trop longues");
                 }
             }
             return parse(text.toString("UTF-8"));
@@ -298,12 +298,12 @@ final class Updater {
             c = code == null ? -1 : Integer.parseInt(code);
             n = size == null ? -1 : Long.parseLong(size);
         } catch (NumberFormatException e) {
-            throw new IOException("bad update info");
+            throw new IOException("informations de mise à jour incorrectes");
         }
         if (sha != null) sha = sha.toLowerCase(java.util.Locale.ROOT);
         if (c < 1 || name == null || !name.matches("[0-9A-Za-z.\\-]{1,24}")
                 || n < 1 || n > MAX_APK_BYTES || sha == null || !sha.matches("[0-9a-f]{64}")) {
-            throw new IOException("bad update info");
+            throw new IOException("informations de mise à jour incorrectes");
         }
         return new Release(c, name, n, sha, carplay);
     }
@@ -315,15 +315,15 @@ final class Updater {
      */
     static void install(Context c, Release r, boolean carplay, Progress progress) throws IOException {
         Release part = carplay ? r.carplay : r;
-        if (part == null) throw new IOException("this release has no CarPlay support");
+        if (part == null) throw new IOException("cette version ne contient pas CarPlay");
         int installed = installedCode(c, carplay);
-        if (carplay && installed == 0) throw new IOException("CarPlay support isn't installed");
+        if (carplay && installed == 0) throw new IOException("CarPlay n'est pas installé");
         // Android would refuse the install anyway; checking first saves a download of up to 256 MB
         if (carplay && c.getPackageManager().checkSignatures(c.getPackageName(), target(c, true))
                 != android.content.pm.PackageManager.SIGNATURE_MATCH) {
-            throw new IOException("installed CarPlay support isn't signed with Binnacle's key");
+            throw new IOException("le CarPlay installé n'a pas la même signature que Binnacle");
         }
-        if (part.versionCode <= installed) throw new IOException("already up to date");
+        if (part.versionCode <= installed) throw new IOException("déjà à jour");
         if (!begin()) throw new Busy();
         try {
             PackageInstaller pi = c.getPackageManager().getPackageInstaller();
@@ -380,7 +380,7 @@ final class Updater {
             int n;
             while ((n = in.read(buf)) > 0) {
                 total += n;
-                if (total > r.size) throw new IOException("download larger than expected");
+                if (total > r.size) throw new IOException("téléchargement plus gros que prévu");
                 out.write(buf, 0, n);
                 if (progress != null) progress.onProgress(total);
             }
@@ -388,8 +388,8 @@ final class Updater {
         } finally {
             http.disconnect();
         }
-        if (total != r.size) throw new IOException("download incomplete");
-        if (!hex(sha.digest()).equals(r.sha256)) throw new IOException("download damaged (checksum)");
+        if (total != r.size) throw new IOException("téléchargement incomplet");
+        if (!hex(sha.digest()).equals(r.sha256)) throw new IOException("téléchargement abîmé");
     }
 
     /** GET one of the release's three fixed files, over HTTPS. */
@@ -402,7 +402,7 @@ final class Updater {
         boolean ok = false;
         try {
             int code = http.getResponseCode();
-            if (code != 200) throw new IOException(code == 404 ? "no update published yet" : "server said " + code);
+            if (code != 200) throw new IOException(code == 404 ? "aucune mise à jour en ligne" : "réponse du serveur : " + code);
             if (!"https".equals(http.getURL().getProtocol())) throw new IOException("not HTTPS");
             ok = true;
             return http;
@@ -458,7 +458,7 @@ final class Updater {
             if (now) {
                 if (!commit(c, id)) lost(c);
             } else {
-                toast(c, "Update ready: it installs when the car is in Park");
+                toast(c, "Mise à jour prête : elle s'installera une fois en P");
             }
         }
 
@@ -471,7 +471,7 @@ final class Updater {
                 // install screen covers the cluster, so it only opens in Park.
                 if (!inPark) {
                     waitingForPark = confirm;
-                    Toast.makeText(c, "Update ready: it installs when the car is in Park", Toast.LENGTH_LONG).show();
+                    Toast.makeText(c, "Mise à jour prête : elle s'installera une fois en P", Toast.LENGTH_LONG).show();
                     return;
                 }
                 open(c, confirm);
@@ -540,7 +540,7 @@ final class Updater {
         /** A held or written session is gone: the update stops. */
         private static void lost(Context c) {
             finished(c);
-            toast(c, "Update failed: the download was lost, check again");
+            toast(c, "Mise à jour impossible : téléchargement perdu, vérifiez de nouveau");
         }
 
         static void toast(final Context c, final String text) {
@@ -553,20 +553,20 @@ final class Updater {
             try {
                 c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (RuntimeException e) {
-                Toast.makeText(c, "Couldn't open Android's install screen", Toast.LENGTH_LONG).show();
+                Toast.makeText(c, "Impossible d'ouvrir l'installation d'Android", Toast.LENGTH_LONG).show();
             }
         }
     }
 
     static String reason(int status, String message) {
         switch (status) {
-            case PackageInstaller.STATUS_FAILURE_ABORTED: return "Update cancelled";
+            case PackageInstaller.STATUS_FAILURE_ABORTED: return "Mise à jour annulée";
             case PackageInstaller.STATUS_FAILURE_CONFLICT:
             case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
-                return "Update refused: it isn't signed with the same key as the installed copy";
-            case PackageInstaller.STATUS_FAILURE_STORAGE: return "Update failed: not enough space on the unit";
-            case PackageInstaller.STATUS_FAILURE_BLOCKED: return "Update blocked by Android";
-            default: return "Update failed" + (message != null ? ": " + message : "");
+                return "Mise à jour refusée : signature différente de la version installée";
+            case PackageInstaller.STATUS_FAILURE_STORAGE: return "Mise à jour impossible : plus assez de place";
+            case PackageInstaller.STATUS_FAILURE_BLOCKED: return "Mise à jour bloquée par Android";
+            default: return "Mise à jour impossible" + (message != null ? " : " + message : "");
         }
     }
 }

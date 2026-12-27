@@ -26,10 +26,10 @@ final class CarPlayStage {
     static String detail(String stage) {
         if (stage == null) return "";
         if (!retrying(stage)) return stage;
-        if (stage.contains(BLUETOOTH_OFF)) return "Bluetooth is off";
-        if (stage.contains(PHONE_NOT_ANSWERING)) return "Waiting for iPhone…";
-        if (stage.endsWith("; reconnecting")) return "Trying again…";
-        for (String p : PASSING) if (stage.contains(p)) return "Trying again…";
+        if (stage.contains(BLUETOOTH_OFF)) return "Le Bluetooth est coupé";
+        if (stage.contains(PHONE_NOT_ANSWERING)) return "En attente de l'iPhone…";
+        if (stage.endsWith("; reconnecting")) return "Nouvel essai…";
+        for (String p : PASSING) if (stage.contains(p)) return "Nouvel essai…";
         // anything else: its reason, as before, without the log's "Failed:" / "Reconnecting after"
         String reason = stage.startsWith("Reconnecting after ") ? stage.substring("Reconnecting after ".length()) : stage;
         if (reason.startsWith("Failed:")) reason = reason.substring("Failed:".length()).trim();

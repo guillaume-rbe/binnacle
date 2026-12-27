@@ -257,15 +257,15 @@ public final class CarState {
 
     /** Short open-lid text from the doorval bitfield. */
     public String doorsText() {
-        if (doors < 0) return "Doors --";
-        if (doors == 0) return "Doors closed";
+        if (doors < 0) return "Portes --";
+        if (doors == 0) return "Portes fermées";
         // Bits as the stock launcher reads them. 0x80 (driver, front right on this RHD car) and
         // 0x08 (boot) are verified in the car; the rest follow the stock code.
         ArrayList<String> open = new ArrayList<>();
-        if ((doors & 0x80) != 0) open.add("Driver door");
-        if ((doors & 0x40) != 0) open.add("Passenger door");
-        if ((doors & 0x20) != 0) open.add("Rear right door");
-        if ((doors & 0x10) != 0) open.add("Rear left door");
+        if ((doors & 0x80) != 0) open.add("Porte conducteur");
+        if ((doors & 0x40) != 0) open.add("Porte passager");
+        if ((doors & 0x20) != 0) open.add("Porte arrière droite");
+        if ((doors & 0x10) != 0) open.add("Porte arrière gauche");
         if ((doors & 0x08) != 0) open.add("Boot");
         if ((doors & 0x04) != 0) open.add("Frunk");
         if ((doors & ~0xfc) != 0) open.add("Door");           // any bit not in the stock table

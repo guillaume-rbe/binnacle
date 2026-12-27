@@ -392,11 +392,11 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
         int icon;
         switch (state) {
             case CarPlayLink.STATE_STREAMING: status.setVisibility(GONE); return;
-            case CarPlayLink.STATE_NEEDS_SETUP: title = "CarPlay needs setting up once"; detail = "Tap to open CarPlay settings"; icon = CarPlayBadge.SETTINGS; break;
-            case CarPlayLink.STATE_FAILED: title = "CarPlay couldn't connect"; detail = "Tap to try again"; icon = CarPlayBadge.FAILED; break;
-            case CarPlayLink.STATE_PAUSED: title = "CarPlay settings are open"; detail = ""; icon = CarPlayBadge.SETTINGS; break;
-            case CarPlayLink.STATE_IDLE: title = "CarPlay is off"; detail = "Tap to connect"; icon = CarPlayBadge.OFF; break;
-            default: title = "Connecting to CarPlay"; detail = CarPlayStage.detail(stage); icon = CarPlayBadge.CONNECTING; break;
+            case CarPlayLink.STATE_NEEDS_SETUP: title = "CarPlay doit être réglé une fois"; detail = "Touchez pour ouvrir les réglages de CarPlay"; icon = CarPlayBadge.SETTINGS; break;
+            case CarPlayLink.STATE_FAILED: title = "CarPlay n'a pas pu se connecter"; detail = "Touchez pour réessayer"; icon = CarPlayBadge.FAILED; break;
+            case CarPlayLink.STATE_PAUSED: title = "Les réglages de CarPlay sont ouverts"; detail = ""; icon = CarPlayBadge.SETTINGS; break;
+            case CarPlayLink.STATE_IDLE: title = "CarPlay est arrêté"; detail = "Touchez pour connecter"; icon = CarPlayBadge.OFF; break;
+            default: title = "Connexion à CarPlay"; detail = CarPlayStage.detail(stage); icon = CarPlayBadge.CONNECTING; break;
         }
         // read each time: the theme can change while the dash runs
         status.setBackgroundColor(Style.SCREEN);

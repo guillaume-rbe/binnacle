@@ -11,19 +11,19 @@ public class CarPlayStageTest {
 
     public static void main(String[] args) {
         String bt = "Could not open iAP2 over Bluetooth with any of 1 bonded PHONE_SMART devices";
-        check("Bluetooth retry", "Waiting for iPhone…".equals(CarPlayStage.detail("Failed: " + bt)));
-        check("Bluetooth reconnect", "Waiting for iPhone…".equals(CarPlayStage.detail("Reconnecting after Failed: " + bt)));
-        check("other retry", "Trying again…".equals(CarPlayStage.detail("Failed: AirPlay iAP tunnel closed")));
+        check("Bluetooth retry", "En attente de l'iPhone…".equals(CarPlayStage.detail("Failed: " + bt)));
+        check("Bluetooth reconnect", "En attente de l'iPhone…".equals(CarPlayStage.detail("Reconnecting after Failed: " + bt)));
+        check("other retry", "Nouvel essai…".equals(CarPlayStage.detail("Failed: AirPlay iAP tunnel closed")));
         check("other reconnect keeps its reason", "Wi-Fi Direct group failed".equals(
                 CarPlayStage.detail("Reconnecting after Failed: Wi-Fi Direct group failed")));
-        check("dash's own Bluetooth off", "Bluetooth is off".equals(CarPlayStage.detail("Failed: Bluetooth is not enabled")));
-        check("transport error retry", "Trying again…".equals(CarPlayStage.detail("Transport error; reconnecting")));
-        check("no picture restart", "Trying again…".equals(
+        check("dash's own Bluetooth off", "Le Bluetooth est coupé".equals(CarPlayStage.detail("Failed: Bluetooth is not enabled")));
+        check("transport error retry", "Nouvel essai…".equals(CarPlayStage.detail("Transport error; reconnecting")));
+        check("no picture restart", "Nouvel essai…".equals(
                 CarPlayStage.detail("No picture 6 s after the window came back; reconnecting")));
-        check("tunnel closed", "Trying again…".equals(CarPlayStage.detail("Reconnecting after Failed: Wireless iAP2 tunnel closed")));
+        check("tunnel closed", "Nouvel essai…".equals(CarPlayStage.detail("Reconnecting after Failed: Wireless iAP2 tunnel closed")));
         check("other failure keeps its reason", "Wi-Fi Direct group failed".equals(
                 CarPlayStage.detail("Failed: Wi-Fi Direct group failed")));
-        check("session ended retry", "Trying again…".equals(CarPlayStage.detail("CarPlay session ended; reconnecting")));
+        check("session ended retry", "Nouvel essai…".equals(CarPlayStage.detail("CarPlay session ended; reconnecting")));
         check("settings closed is not a retry",
                 "Reconnecting after settings".equals(CarPlayStage.detail("Reconnecting after settings")));
         check("normal stage as is", "Starting wireless hotspot".equals(CarPlayStage.detail("Starting wireless hotspot")));

@@ -50,44 +50,44 @@ final class UnitSetup {
     }
 
     enum Change {
-        ADB_KEEP("Keep the unit unlocked after a restart",
+        ADB_KEEP("Garder l'appareil déverrouillé après un redémarrage",
                 LocalShell.Command.ADB_KEEP_ON, LocalShell.Command.ADB_KEEP_OFF, false, true),
-        STOCK_TOASTS("Block the stock dash's pop-ups",
+        STOCK_TOASTS("Bloquer les messages de l'écran d'origine",
                 LocalShell.Command.STOCK_TOASTS_OFF, LocalShell.Command.STOCK_TOASTS_ON, false, true),
-        STOCK_CAMERA("Turn off the stock full-screen camera",
+        STOCK_CAMERA("Couper la caméra d'origine en plein écran",
                 LocalShell.Command.STOCK_CAMERA_OFF, LocalShell.Command.STOCK_CAMERA_ON, false, false),
-        GPS_DUMPS("Stop the GPS crash dumps",
+        GPS_DUMPS("Arrêter les fichiers d'erreur du GPS",
                 LocalShell.Command.GPS_DUMPS_OFF, LocalShell.Command.GPS_DUMPS_ON, false, true),
-        ANDROID_BT("Android Bluetooth for wireless CarPlay",
+        ANDROID_BT("Bluetooth Android pour CarPlay sans fil",
                 LocalShell.Command.ANDROID_BT_ON, LocalShell.Command.ANDROID_BT_OFF, true, false),
-        BT_VOLUME_FIX("Car Bluetooth volume fix",
+        BT_VOLUME_FIX("Correction du volume Bluetooth de la voiture",
                 LocalShell.Command.BT_VOLUME_FIX_ON, LocalShell.Command.BT_VOLUME_FIX_OFF, true, true),
-        CARPLAY_CALLS("CarPlay calls",
+        CARPLAY_CALLS("Appels CarPlay",
                 LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false),
         /**
          * Only Android Bluetooth: the stock module stops showing to phones (as "A007 ..." or the name
          * set in the stock car settings), so ZLink can't connect. Off again = Restore ZLink (owner, 3 Dec).
          */
-        STOCK_BT("Turn off the stock Bluetooth",
+        STOCK_BT("Couper le Bluetooth d'origine",
                 LocalShell.Command.STOCK_BT_OFF, LocalShell.Command.STOCK_BT_ON, true, false),
         /**
          * Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec).
          * Binnacle's CarPlay follows it at its next session: "Batmobile" gives it the new names
          * (the car on the iPhone and its Wi-Fi), "A007" the old ones (owner, 3 Dec).
          */
-        BT_NAME("Name the dash Batmobile", null, null, false, true),
+        BT_NAME("Nommer l'écran Batmobile", null, null, false, true),
         /**
          * The unit's power manager lets CarPlay start in the background (the dash binds to it to
          * draw CarPlay and for auto-connect): its line in appPowerSaveConfig.xml (owner, 7 Dec; it
          * was a hand step, docs/COMPATIBILITY.md).
          */
-        CARPLAY_BACKGROUND("Let CarPlay start in the background",
+        CARPLAY_BACKGROUND("Laisser CarPlay démarrer en arrière-plan",
                 LocalShell.Command.CARPLAY_BACKGROUND_ON, LocalShell.Command.CARPLAY_BACKGROUND_OFF, true, false),
         /**
          * The same for the drive logger, so Apps → Advanced → Drive Logger app autostart works
          * (owner, 7 Dec). Turning that switch on or off sets this too ({@link #followLoggerAutostart}).
          */
-        LOGGER_BACKGROUND("Let the drive logger start by itself",
+        LOGGER_BACKGROUND("Laisser l'enregistreur démarrer tout seul",
                 LocalShell.Command.LOGGER_BACKGROUND_ON, LocalShell.Command.LOGGER_BACKGROUND_OFF, true, false);
 
         final String title;
@@ -276,8 +276,8 @@ final class UnitSetup {
         boolean on = DashApp.get(c).prefs().getBoolean(LOGGER_AUTOSTART_KEY, false);
         if (!installed(c, DashApp.LOGGER_PKG)) return false;
         Status st = read(c);
-        if (!st.reachable) throw new Exception(st.problem != null ? st.problem : "the unit isn't unlocked");
-        if (!st.root) throw new Exception("needs root, which this unit doesn't have");
+        if (!st.reachable) throw new Exception(st.problem != null ? st.problem : "l'appareil n'est pas déverrouillé");
+        if (!st.root) throw new Exception("nécessite l'accès root, absent sur cet appareil");
         if (st.isOn(Change.LOGGER_BACKGROUND) == on) return false;
         set(Change.LOGGER_BACKGROUND, on);
         return true;

@@ -32,9 +32,9 @@ final class Screenshot {
                 try {
                     LocalShell.Command cmd = LocalShell.Command.SCREENSHOT;
                     LocalShell.run(cmd);
-                    msg = "Screenshot saved";
+                    msg = "Capture enregistrée";
                 } catch (Exception e) {
-                    msg = "Screenshot failed: " + e.getMessage();
+                    msg = "Capture impossible : " + e.getMessage();
                 }
                 final String shown = msg;
                 MAIN.post(new Runnable() {

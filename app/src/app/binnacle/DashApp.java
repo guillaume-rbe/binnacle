@@ -34,7 +34,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
      * then the GPS tells (gpsMotion).
      */
     static final long STALE_MS = 8000;
-    static final String STALE_PROBLEM = "No car data, reconnecting";
+    static final String STALE_PROBLEM = "Pas de données de la voiture, reconnexion";
 
     public final CarState car = new CarState();
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -134,13 +134,11 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         AdbFirewall.apply(prefs);   // the unit's ADB off the Wi-Fi unless Network ADB is on
         AdbFirewall.watchScreen(this, prefs);
         stockCameraFallback();      // revoking the camera permission restarts the app, so this catches it
-        updatePhoneAlerts();
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car waking: catch a Home or permission change before the first Drive
             @Override public void onReceive(android.content.Context c, android.content.Intent i) {
                 wokeFromSleepDuringCall();   // a car sleep that came during a call counts now
                 stockCameraFallback();
-                updatePhoneAlerts();
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
         registerReceiver(new android.content.BroadcastReceiver() {
@@ -155,7 +153,6 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
                     if (StartupVolume.inCall(DashApp.this)) callScreenOffAt = android.os.SystemClock.elapsedRealtime();
                     else { brakeWake.reset(); CarPlayAuto.carSleeps(); }
                 }
-                updatePhoneAlerts();   // phone notifications sleep with the screen
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
@@ -212,99 +209,6 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             }
         }, new android.content.IntentFilter("app.rubanled.STRIP"), STRIP_PERMISSION, null);
     }
-
-    // ---- phone notifications (PhoneAlerts, owner OK 3 Dec): a banner over the centre ----
-
-    /** onCarChanged code: a phone notification appeared or went. */
-    public static final int PHONE_ALERT_CHANGED = -6;
-    /** How long the banner stays (unless the phone says it was read first). */
-    static final long PHONE_ALERT_MS = 8000;
-    private PhoneAlerts phoneAlerts;
-    private PhoneAlert phoneAlert;
-    private long phoneAlertUntil;
-    /** The camera is up: a notification waits, its 8 s not started, until it closes (owner, 3 Dec). */
-    private boolean phoneAlertHeld;
-
-    private void updatePhoneAlerts() {
-        // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
-        // fork guillaume-rbe: never on, whatever was saved (no phone notifications on this screen)
-        boolean on = false;
-        // asleep while the car sleeps when Keep Bluetooth on is on: the radio then stays up all night, and the
-        // iPhone's LE link would wake the dash for each notification (before, the sleep turned it off)
-        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-        if (power != null && !power.isInteractive() && prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)) on = false;
-        if (on && phoneAlerts == null) {
-            phoneAlerts = new PhoneAlerts(this, phoneAlertSink);
-            phoneAlerts.start();
-        } else if (!on && phoneAlerts != null) {
-            phoneAlerts.stop();
-            phoneAlerts = null;
-            clearPhoneAlert();
-        }
-    }
-
-    private final PhoneAlerts.Sink phoneAlertSink = new PhoneAlerts.Sink() {
-        @Override public void onPhoneAlert(PhoneAlert a) {
-            phoneAlert = a;
-            startPhoneAlertClock();
-            for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
-        }
-        @Override public void onPhoneAlertGone(int uid) {
-            if (phoneAlert != null && phoneAlert.uid == uid) clearPhoneAlert();   // read on the phone
-        }
-    };
-
-    /** The banner's 8 s from now, or no end yet while it is held for the camera. */
-    private void startPhoneAlertClock() {
-        main.removeCallbacks(phoneAlertEnd);
-        if (phoneAlertHeld) { phoneAlertUntil = Long.MAX_VALUE; return; }
-        phoneAlertUntil = android.os.SystemClock.uptimeMillis() + PHONE_ALERT_MS;
-        main.postDelayed(phoneAlertEnd, PHONE_ALERT_MS);
-    }
-
-    /**
-     * While the camera is up the banner stays off it, so a notification that comes in then (or
-     * one on show when it opens) waits and gets its full 8 s once the camera closes, unless it
-     * is read on the phone first.
-     */
-    void holdPhoneAlerts(boolean held) {
-        if (held == phoneAlertHeld) return;
-        phoneAlertHeld = held;
-        if (phoneAlert == null) return;
-        startPhoneAlertClock();
-        for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
-    }
-
-    private final Runnable phoneAlertEnd = new Runnable() {
-        @Override public void run() { clearPhoneAlert(); }
-    };
-
-    private void clearPhoneAlert() {
-        main.removeCallbacks(phoneAlertEnd);
-        if (phoneAlert == null) return;
-        phoneAlert = null;   // nothing kept once the banner is gone
-        for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
-    }
-
-    /** Demo data: a sample banner every 20 s, a message then a missed call (for screenshots and checks). */
-    private int demoAlerts;
-    private final Runnable demoAlert = new Runnable() {
-        @Override public void run() {
-            if (!demo) return;
-            boolean missed = demoAlerts++ % 2 == 1;
-            phoneAlertSink.onPhoneAlert(missed ? new PhoneAlert(-2, "Phone", "Sam Taylor", "", true)
-                    : new PhoneAlert(-1, "Messages", "Sam Taylor", "On my way, there in 10 min. Want anything from the shop?", false));
-            main.postDelayed(this, 20_000);
-        }
-    };
-
-    /** The notification on show, or null. */
-    PhoneAlert phoneAlert() {
-        return phoneAlert != null && android.os.SystemClock.uptimeMillis() < phoneAlertUntil ? phoneAlert : null;
-    }
-
-    /** A tap on the banner. */
-    void dismissPhoneAlert() { clearPhoneAlert(); }
 
     // ---- the optional drive logger must never run unnoticed: the dash always shows a badge ----
 
@@ -430,8 +334,6 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         // app installed it is always the live feed, which retries until the service answers.
         demo = prefs.getBoolean("demo", false) || !CanFeed.installed(this);
         if (demo) feed = new DemoFeed(this);
-        main.removeCallbacks(demoAlert);
-        if (demo) main.postDelayed(demoAlert, 5000);
         else if (CanAppCheck.allowed(this, prefs)) feed = new CanFeed(this, this);
         else feed = untestedCanApp;   // a CAN app build not known to number its methods as expected
         lastMessageMs = android.os.SystemClock.elapsedRealtime();   // give a new feed STALE_MS to speak
@@ -797,7 +699,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private volatile int fullRangeKm = 410;
 
     private void readDrawPrefs() {
-        lhd = "lhd".equals(prefs.getString("drive_side", "rhd"));
+        lhd = "lhd".equals(prefs.getString("drive_side", "lhd"));
         modelY = "y".equals(prefs.getString("car_model", "3"));
         rawOverlay = prefs.getBoolean("raw_overlay", false);
         units = prefs.getString("units", "auto");
@@ -847,7 +749,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private final java.util.Set<String> packTried = new java.util.HashSet<>();
 
     /**
-     * Only the dark grey right-hand drive Model Y is bundled, so choosing Model Y (the choice says
+     * No Model Y is bundled, so choosing Model Y (the choice says
      * other colours download) fetches the pack for the car's colour and side from the project's
      * release once the car has reported its colour; until then, or if it fails, CarArt shows the
      * nearest it has. Tried once per run;
@@ -929,7 +831,6 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         if ("text_size".equals(key)) applyTextSize();
         if ("autopilot_rainbow".equals(key)) rainbowRoad = prefs.getBoolean(key, false);
         if ("theme".equals(key)) updateTheme(true);
-        if (PhoneAlerts.KEY.equals(key)) updatePhoneAlerts();
         if ("drive_side".equals(key) || "car_model".equals(key) || "car_colour".equals(key)) reloadArt();
         for (Listener l : listeners) l.onCarChanged(-1);
     }

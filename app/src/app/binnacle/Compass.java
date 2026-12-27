@@ -18,6 +18,12 @@ import android.os.SystemClock;
  * Reads location only: nothing goes to the car.
  */
 final class Compass implements LocationListener {
+    /**
+     * The owner's unit has no GPS (fork guillaume-rbe, 27 Dec): never searched for, it would look for
+     * satellites all day for nothing. True puts the compass, its setup step and the GPS check back.
+     * Android's own location switch is not touched: CarPlay's Wi-Fi needs it.
+     */
+    static final boolean GPS_FITTED = false;
     /** About 5 km/h: below that GPS bearings wander. */
     static final float MIN_SPEED_MS = 1.4f;
     /** A heading older than this is shown as stale (dimmed). */
@@ -50,6 +56,7 @@ final class Compass implements LocationListener {
 
     /** Starts GPS updates if the permission is granted; false if not (no compass then). */
     boolean start() {
+        if (!GPS_FITTED) return false;
         if (running) return true;
         if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return false;
         LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
@@ -91,7 +98,8 @@ final class Compass implements LocationListener {
 
     /** One line for About: fix age and accuracy, satellites used / in view, their mean signal. */
     String summary() {
-        if (!running) return "off (no location permission)";
+        if (!GPS_FITTED) return "aucun";
+        if (!running) return "arrêté (position non autorisée)";
         StringBuilder b = new StringBuilder();
         long age = fixMs == 0 ? -1 : (SystemClock.elapsedRealtime() - fixMs) / 1000;
         if (age < 0) b.append("no fix yet");

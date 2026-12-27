@@ -5,7 +5,7 @@ https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e4
 Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 Modified: recoloured, mirrored for right-hand drive, posed, rendered to 2D images.
 
-Model Y renders (y-rhd/silver in this folder; other colours and y-lhd download from the cars-v2 release)
+Model Y (model-y.png in this folder; the full renders download from the cars-v4 release)
 
 This work is based on "2021 Tesla Model Y"
 (https://sketchfab.com/3d-models/2021-tesla-model-y-59e2ead369984b1a85c800ff6cf6789d) by tonielpro520

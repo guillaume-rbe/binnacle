@@ -43,6 +43,8 @@ public final class SetupActivity extends Activity {
     static final String DONE_KEY = "setup_done";
     /** The step to come back to if the wizard was closed under us (Android's Home picker). */
     private static final String STEP_KEY = "setup_step";
+    /** The compass step's place. */
+    private static final int COMPASS = 3;
     private static final int REQ_LOCATION = 11, REQ_CAMERA = 12;
     private static final int STEPS = 7;
     private static final int BUTTON_DP = 52;
@@ -134,6 +136,7 @@ public final class SetupActivity extends Activity {
     }
 
     private void show(int i) {
+        if (i == COMPASS && !Compass.GPS_FITTED) i = step > COMPASS ? COMPASS - 1 : COMPASS + 1;   // no GPS on this unit: nothing to ask
         step = i;
         prefs.edit().putInt(STEP_KEY, i).apply();
         page.removeAllViews();
@@ -142,7 +145,7 @@ public final class SetupActivity extends Activity {
             case 0: v = welcome(); break;
             case 1: v = car(); break;
             case 2: v = home(); break;
-            case 3: v = compass(); break;
+            case COMPASS: v = compass(); break;
             case 4: v = camera(); break;
             case 5: v = unit(); break;
             default: v = finished(); break;
@@ -150,6 +153,7 @@ public final class SetupActivity extends Activity {
         page.addView(v);
         dots.removeAllViews();
         for (int d = 0; d < STEPS; d++) {
+            if (d == COMPASS && !Compass.GPS_FITTED) continue;
             View dot = new View(this);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
@@ -167,25 +171,25 @@ public final class SetupActivity extends Activity {
     // ---- steps ----
 
     private View welcome() {
-        LinearLayout s = stepLayout("Welcome to Binnacle",
-                "A read-only dash for your Tesla's instrument cluster. It only listens to the car and never sends "
-                        + "anything to it, and the stock dash stays installed, so you can go back at any time.\n\n"
-                        + "A few quick questions to set it up. You can skip any of them and change everything later in settings.");
+        LinearLayout s = stepLayout("Bienvenue dans Binnacle",
+                "Un tableau de bord pour votre Tesla. Il écoute seulement la voiture et ne lui "
+                        + "envoie jamais rien. L'écran d'origine reste installé : vous pouvez y revenir à tout moment.\n\n"
+                        + "Quelques questions pour le régler. Vous pouvez les passer et tout changer plus tard dans les réglages.");
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_launcher);
         s.addView(icon, 0, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        s.addView(buttons(new String[]{"Skip setup", "Start"}, new Runnable[]{
+        s.addView(buttons(new String[]{"Passer", "Commencer"}, new Runnable[]{
                 new Runnable() { @Override public void run() { finishSetup(); } },
                 new Runnable() { @Override public void run() { next(); } }}));
         return s;
     }
 
     private View car() {
-        LinearLayout s = stepLayout("Your car", null);
+        LinearLayout s = stepLayout("Votre voiture", null);
         // model: a picture of each, the chosen one ringed
         LinearLayout models = new LinearLayout(this);
         final View[] cards = new View[2];
-        String[] values = {"3", "y"}, names = {"Model 3", "Model Y"}, dirs = {"cars/rhd/silver", "cars/y-rhd/silver"};
+        String[] values = {"3", "y"}, names = {"Model 3", "Model Y"}, dirs = {"cars/lhd/silver/turn/0.png", "cars/model-y.png"};
         for (int m = 0; m < 2; m++) {
             final String value = values[m];
             LinearLayout card = new LinearLayout(this);
@@ -196,7 +200,7 @@ public final class SetupActivity extends Activity {
             card.setPadding(dp(8), dp(16), dp(8), dp(8));     // room above the car
             card.setBackground(pictureCard());
             ImageView pic = new ImageView(this);
-            pic.setImageBitmap(asset(dirs[m] + "/turn/0.png"));
+            pic.setImageBitmap(asset(dirs[m]));
             pic.setScaleType(ImageView.ScaleType.FIT_CENTER);
             card.addView(pic, new LinearLayout.LayoutParams(dp(200), dp(74)));
             TextView name = text(names[m], 17, Style.FG);
@@ -220,10 +224,10 @@ public final class SetupActivity extends Activity {
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setPadding(dp(28), 0, 0, 0);
-        right.addView(text("Steering wheel", 15, Style.MUTED));
-        right.addView(choice("drive_side", prefs.getString("drive_side", "rhd"),
-                new String[]{"lhd", "rhd"}, new String[]{"Left", "Right"}));
-        TextView colourLabel = text("Colour", 15, Style.MUTED);
+        right.addView(text("Volant", 15, Style.MUTED));
+        right.addView(choice("drive_side", prefs.getString("drive_side", "lhd"),
+                new String[]{"lhd", "rhd"}, new String[]{"Gauche", "Droite"}));
+        TextView colourLabel = text("Couleur", 15, Style.MUTED);
         colourLabel.setPadding(0, dp(14), 0, 0);
         right.addView(colourLabel);
         right.addView(colours());
@@ -232,15 +236,15 @@ public final class SetupActivity extends Activity {
         // the note shares the row with the buttons: the screen is only ~360 dp tall
         LinearLayout foot = new LinearLayout(this);
         foot.setGravity(Gravity.CENTER_VERTICAL);
-        TextView note = text("Any car images that aren't built in download over Wi-Fi when needed.", 13, Style.MUTED);
+        TextView note = text("Les images de voiture qui manquent se téléchargent en Wi-Fi au besoin.", 13, Style.MUTED);
         note.setPadding(0, dp(14), dp(16), 0);
         foot.addView(note, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         s.addView(foot);
-        foot.addView(buttons(new String[]{"Back", "Next"}, new Runnable[]{
+        foot.addView(buttons(new String[]{"Retour", "Suivant"}, new Runnable[]{
                 new Runnable() { @Override public void run() { show(step - 1); } },
                 new Runnable() { @Override public void run() {
                     if (!prefs.contains("car_model")) prefs.edit().putString("car_model", "3").apply();
-                    if (!prefs.contains("drive_side")) setDriveSide("rhd");
+                    if (!prefs.contains("drive_side")) setDriveSide("lhd");
                     next();
                 } }}));
         return s;
@@ -248,13 +252,13 @@ public final class SetupActivity extends Activity {
 
     private View home() {
         final boolean isDefault = isDefaultHome();
-        LinearLayout s = stepLayout("Open Binnacle when the unit starts",
-                isDefault ? "The stock dash is still installed if you ever want it back "
-                        + "(Advanced → Home app, or Advanced → Remove Binnacle)."
-                        : "Android shows its Home app list: pick Binnacle. The stock dash stays installed, and you can "
-                        + "switch back the same way.");
-        if (isDefault) s.addView(tick("Binnacle is your Home app"));
-        s.addView(buttons(isDefault ? new String[]{"Next"} : new String[]{"Not now", "Set as Default"},
+        LinearLayout s = stepLayout("Ouvrir Binnacle au démarrage",
+                isDefault ? "L'écran d'origine reste installé si vous voulez y revenir "
+                        + "(Avancé → Écran d'accueil, ou Avancé → Retirer Binnacle)."
+                        : "Android affiche sa liste d'écrans d'accueil : choisissez Binnacle. L'écran d'origine reste installé, "
+                        + "et vous pouvez y revenir de la même façon.");
+        if (isDefault) s.addView(tick("Binnacle est votre écran d'accueil"));
+        s.addView(buttons(isDefault ? new String[]{"Suivant"} : new String[]{"Pas maintenant", "Choisir Binnacle"},
                 isDefault ? new Runnable[]{new Runnable() { @Override public void run() { next(); } }}
                         : new Runnable[]{
                         new Runnable() { @Override public void run() { next(); } },
@@ -264,11 +268,11 @@ public final class SetupActivity extends Activity {
 
     private View compass() {
         final boolean granted = granted(Manifest.permission.ACCESS_FINE_LOCATION);
-        LinearLayout s = stepLayout("Compass",
-                "Shows the direction you're driving (N, NE, E …) from the unit's GPS. Binnacle uses location only for "
-                        + "this, keeps nothing and sends it nowhere.");
-        if (granted) s.addView(tick("Already allowed"));
-        s.addView(buttons(granted ? new String[]{"Next"} : new String[]{"Not now", "Allow"},
+        LinearLayout s = stepLayout("Boussole",
+                "Montre la direction suivie (N, NE, E…) avec le GPS de l'appareil. La position ne sert qu'à "
+                        + "cela : rien n'est gardé ni envoyé.");
+        if (granted) s.addView(tick("Déjà autorisé"));
+        s.addView(buttons(granted ? new String[]{"Suivant"} : new String[]{"Pas maintenant", "Autoriser"},
                 granted ? new Runnable[]{new Runnable() { @Override public void run() { next(); } }}
                         : new Runnable[]{
                         new Runnable() { @Override public void run() { next(); } },
@@ -280,22 +284,22 @@ public final class SetupActivity extends Activity {
 
     private View camera() {
         final boolean on = prefs.getBoolean("dash_camera", false) && granted(Manifest.permission.CAMERA);
-        LinearLayout s = stepLayout("Forward camera in the dash",
-                "When the car asks for the forward camera (shifting into Drive), Binnacle can show it in the centre "
-                        + "window, smoothed for this screen, instead of the stock full-screen camera.");
-        if (on) s.addView(tick("Already on"));
+        LinearLayout s = stepLayout("Caméra avant dans Binnacle",
+                "Quand la voiture demande la caméra avant (passage en D), Binnacle peut la montrer au "
+                        + "centre, plus fluide, à la place de la caméra d'origine en plein écran.");
+        if (on) s.addView(tick("Déjà activée"));
         if (!Launch.canOpenOverApps(this)) {
             // audit D6: otherwise Android silently blocks the Drive camera while another app is in front.
             // The button opens Android's own switch for Binnacle (owner, 8 Nov: no adb needed); this
             // step redraws on return, so the note goes once it is on.
-            TextView t = text("Allow over other apps, so the camera can open over CarPlay.", 15, Style.WARN);
+            TextView t = text("Autorisez l'affichage par-dessus les autres applis, pour que la caméra s'ouvre par-dessus CarPlay.", 15, Style.WARN);
             t.setPadding(0, 0, 0, dp(4));
             s.addView(t);
-            s.addView(buttons(new String[]{"Allow over other apps"}, new Runnable[]{new Runnable() {
+            s.addView(buttons(new String[]{"Autoriser"}, new Runnable[]{new Runnable() {
                 @Override public void run() { Launch.overAppsSetting(SetupActivity.this); }
             }}));
         }
-        s.addView(buttons(on ? new String[]{"Next"} : new String[]{"Not now", "Use the dash camera"},
+        s.addView(buttons(on ? new String[]{"Suivant"} : new String[]{"Pas maintenant", "Utiliser cette caméra"},
                 on ? new Runnable[]{new Runnable() { @Override public void run() { next(); } }}
                         : new Runnable[]{
                         new Runnable() { @Override public void run() { next(); } },
@@ -318,8 +322,8 @@ public final class SetupActivity extends Activity {
      * undone on the Unit page). Nothing here reaches the car.
      */
     private View unit() {
-        final LinearLayout s = stepLayout("Set up the unit", null);
-        final TextView status = text("Checking the unit…", 17, Style.MUTED);
+        final LinearLayout s = stepLayout("Régler l'appareil", null);
+        final TextView status = text("Vérification de l'appareil…", 17, Style.MUTED);
         s.addView(status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final LinearLayout more = new LinearLayout(this);
         more.setOrientation(LinearLayout.VERTICAL);
@@ -338,13 +342,13 @@ public final class SetupActivity extends Activity {
     private void showUnit(UnitSetup.Status st, final TextView status, final LinearLayout more) {
         more.removeAllViews();
         if (!st.reachable) {
-            status.setText("A one-time unlock, so Binnacle can set up the unit:\n"
-                    + "1. Open EngineerMode → DEBUG&LOG → Adb shell.\n"
-                    + "2. For each line: Copy here, long-press the top field there, Paste, START/END.\n"
-                    + "3. Come back here with Back.");
+            status.setText("Un déverrouillage, une seule fois, pour que Binnacle règle l'appareil :\n"
+                    + "1. Ouvrez EngineerMode → DEBUG&LOG → Adb shell.\n"
+                    + "2. Pour chaque ligne : Copier ici, appui long sur le champ du haut là-bas, Coller, START/END.\n"
+                    + "3. Revenez ici avec Retour.");
             for (String line : ENGINEER_LINES) more.addView(copyRow(line));
             final boolean hasEm = UnitSetup.hasEngineerMode(this);
-            more.addView(buttons(hasEm ? new String[]{"Not now", "Check again", "Open EngineerMode"} : new String[]{"Not now", "Check again"},
+            more.addView(buttons(hasEm ? new String[]{"Pas maintenant", "Revérifier", "Ouvrir EngineerMode"} : new String[]{"Pas maintenant", "Revérifier"},
                     hasEm ? new Runnable[]{
                             new Runnable() { @Override public void run() { next(); } },
                             new Runnable() { @Override public void run() { show(5); } },
@@ -367,20 +371,20 @@ public final class SetupActivity extends Activity {
         for (UnitSetup.Change ch : UnitSetup.Change.values())
             rootMissing |= ch.blocked(st) && ch.applies(this) && !ch.untested();
         if (todo.isEmpty()) {
-            status.setText("The unit is set up.");
-            if (rootMissing) more.addView(text("Some changes need root, which this unit doesn't have.", 15, Style.MUTED));
-            more.addView(buttons(new String[]{"Next"}, new Runnable[]{new Runnable() { @Override public void run() { next(); } }}));
+            status.setText("L'appareil est réglé.");
+            if (rootMissing) more.addView(text("Certains changements demandent l'accès root, absent sur cet appareil.", 15, Style.MUTED));
+            more.addView(buttons(new String[]{"Suivant"}, new Runnable[]{new Runnable() { @Override public void run() { next(); } }}));
             focusLast();
             return;
         }
-        status.setText("Binnacle will make these changes (undo in Settings → Unit):");
+        status.setText("Binnacle fera ces changements (à annuler dans Applis → Appareil) :");
         for (UnitSetup.Change ch : todo) {
             TextView t = text("•  " + ch.title, 17, Style.FG);
             t.setPadding(0, dp(2), 0, 0);
             more.addView(t);
         }
-        if (rootMissing) more.addView(text("Some changes need root, which this unit doesn't have.", 15, Style.MUTED));
-        more.addView(buttons(new String[]{"Not now", "Set up the unit"}, new Runnable[]{
+        if (rootMissing) more.addView(text("Certains changements demandent l'accès root, absent sur cet appareil.", 15, Style.MUTED));
+        more.addView(buttons(new String[]{"Pas maintenant", "Régler l'appareil"}, new Runnable[]{
                 new Runnable() { @Override public void run() { next(); } },
                 new Runnable() { @Override public void run() { applyUnit(todo, status, more); } }}));
         focusLast();
@@ -388,7 +392,7 @@ public final class SetupActivity extends Activity {
 
     private void applyUnit(final ArrayList<UnitSetup.Change> todo, final TextView status, final LinearLayout more) {
         more.removeAllViews();
-        status.setText("Setting up the unit…");
+        status.setText("Réglage de l'appareil…");
         new Thread(new Runnable() {
             @Override public void run() {
                 final ArrayList<String> failed = new ArrayList<>();
@@ -405,13 +409,13 @@ public final class SetupActivity extends Activity {
                 status.post(new Runnable() {
                     @Override public void run() {
                         if (step != 5) return;
-                        status.setText(failed.isEmpty() ? "Done." : "Done, except:");
+                        status.setText(failed.isEmpty() ? "Terminé." : "Terminé, sauf :");
                         for (String f : failed) more.addView(text(f, 15, Style.WARN));
-                        if (needRestart) more.addView(text("Restart the unit to finish.", 17, Style.FG));
+                        if (needRestart) more.addView(text("Redémarrez l'appareil pour terminer.", 17, Style.FG));
                         // Name the dash Batmobile: an iPhone set up with the old CarPlay names connects again
                         if (todo.contains(UnitSetup.Change.BT_NAME) && failed.isEmpty())
-                            more.addView(text("If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings.", 15, Style.MUTED));
-                        more.addView(buttons(new String[]{"Next"}, new Runnable[]{new Runnable() { @Override public void run() { next(); } }}));
+                            more.addView(text("Si CarPlay ne se connecte pas, oubliez la voiture dans les réglages CarPlay de l'iPhone.", 15, Style.MUTED));
+                        more.addView(buttons(new String[]{"Suivant"}, new Runnable[]{new Runnable() { @Override public void run() { next(); } }}));
                         focusLast();
                     }
                 });
@@ -431,7 +435,7 @@ public final class SetupActivity extends Activity {
         TextView t = text(line, 17, Style.FG);
         t.setTypeface(android.graphics.Typeface.MONOSPACE);
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        final TextView copy = text("Copy", 15, Style.FG);
+        final TextView copy = text("Copier", 15, Style.FG);
         copy.setGravity(Gravity.CENTER);
         copy.setFocusable(true);
         copy.setClickable(true);
@@ -442,7 +446,7 @@ public final class SetupActivity extends Activity {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (cm == null) return;
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("EngineerMode", line));
-                copy.setText("Copied");
+                copy.setText("Copié");
             }
         });
         row.addView(copy, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
@@ -464,11 +468,11 @@ public final class SetupActivity extends Activity {
     }
 
     private View finished() {
-        LinearLayout s = stepLayout("All set",
-                "Everything here can be changed in Apps → Settings, and Advanced → Run setup shows these steps again.\n\n"
-                        + "A few changes stay manual (they need the system partition). See UNIT-CHANGES.md in the repo "
-                        + "(github.com/guillaume-rbe/binnacle) for details.");
-        s.addView(buttons(new String[]{"Done"}, new Runnable[]{
+        LinearLayout s = stepLayout("C'est prêt",
+                "Tout peut être changé dans Applis, et Avancé → Configuration remontre ces étapes.\n\n"
+                        + "Quelques changements restent à faire à la main. Voir UNIT-CHANGES.md dans le dépôt "
+                        + "(github.com/guillaume-rbe/binnacle).");
+        s.addView(buttons(new String[]{"Terminé"}, new Runnable[]{
                 new Runnable() { @Override public void run() { finishSetup(); } }}));
         return s;
     }

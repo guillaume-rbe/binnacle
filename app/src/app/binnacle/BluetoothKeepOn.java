@@ -29,8 +29,8 @@ import android.util.Log;
  * unit the screen goes off with the car's sleep). The try comes only once the screen is off. An off
  * by hand is left alone, unless the screen goes off within SCREEN_AFTER_MS of it (owner's choice,
  * 12 Dec). Only with Binnacle's CarPlay installed. Off by default; the Unit tab's
- * switch turns it off again; listed in docs/UNIT-CHANGES.md. The third Bluetooth exception after
- * BluetoothName and PhoneAlerts, pinned in both guards (test_guards.sh has cases).
+ * switch turns it off again; listed in docs/UNIT-CHANGES.md. The second Bluetooth exception after
+ * BluetoothName, pinned in both guards (test_guards.sh has cases).
  */
 final class BluetoothKeepOn {
     private BluetoothKeepOn() {}

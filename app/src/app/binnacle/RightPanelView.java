@@ -175,7 +175,7 @@ public class RightPanelView extends View {
     void setNet(int mode) {
         if (mode == net) return;
         net = mode;
-        if (mode == NET_WIFI && netBusy) netNote("On home Wi-Fi", false);
+        if (mode == NET_WIFI && netBusy) netNote("Wi-Fi maison connecté", false);
         invalidate();
     }
 
@@ -191,7 +191,7 @@ public class RightPanelView extends View {
     private boolean netBusy, netPressed, netAsking;
     private final Runnable clearNetNote = new Runnable() {
         @Override public void run() {
-            if (netBusy) { netNote("Home Wi-Fi not in range", false); return; }
+            if (netBusy) { netNote("Wi-Fi maison hors de portée", false); return; }
             netNote = null;
             netAsking = false;
             invalidate();
@@ -224,7 +224,7 @@ public class RightPanelView extends View {
     void netNote(String text, boolean busy) {
         // the join can finish before the shell command reports back: already on Wi-Fi, so say so
         // (a tap while on Wi-Fi never starts a join, so a busy note here is always a late one)
-        if (busy && net == NET_WIFI) { text = "On home Wi-Fi"; busy = false; }
+        if (busy && net == NET_WIFI) { text = "Wi-Fi maison connecté"; busy = false; }
         netNote = text;
         netBusy = busy;
         netAsking = false;

@@ -21,9 +21,9 @@ final class StockScreens {
     static String carplayLayout(Context c) {
         try {
             switch (Settings.System.getInt(c.getContentResolver(), KEY_LAYOUT, 0)) {
-                case 0: return "Right (split)";
-                case 1: return "Left (split)";
-                case 2: return "Full width";
+                case 0: return "à droite (partagé)";
+                case 1: return "à gauche (partagé)";
+                case 2: return "pleine largeur";
                 default: return null;
             }
         } catch (RuntimeException e) {

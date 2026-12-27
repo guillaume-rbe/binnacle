@@ -14,7 +14,6 @@ public class BannerFadeTest {
         Route.Turn left300 = new Route.Turn("300", "m", 1, "Queen St", "Queen St");
         Route.Turn left200 = new Route.Turn("200", "m", 1, "Queen St", "Queen St");
         Route.Turn right = new Route.Turn("1.2", "km", 2, "King Rd", "King Rd");
-        PhoneAlert msg = new PhoneAlert(7, "Messages", "Sam", "On my way", false);
 
         BannerFade b = new BannerFade();
         b.step(null, 16);
@@ -37,17 +36,8 @@ public class BannerFadeTest {
         b.step(right, f);
         check("and fades in", b.shown == right && b.level == 1);
 
-        b.step(msg, f);
-        b.step(msg, f);
-        check("a notification takes over the card", b.shown == msg && b.level == 1);
-        b.step(new PhoneAlert(7, "Messages", "Sam", "On my way", false), 16);
-        check("the same notification again: no fade", b.level == 1 && b.settled(b.shown));
-
-        check("a reused uid with a different message is a new notification",
-                !BannerFade.sameSlot(msg, new PhoneAlert(7, "Messages", "Alex", "Running late", false)));
-
         b.step(null, f / 4);
-        check("gone: fades out", b.shown instanceof PhoneAlert && Math.abs(b.level - 0.75f) < 1e-4);
+        check("gone: fades out", b.shown == right && Math.abs(b.level - 0.75f) < 1e-4);
         b.step(null, f);
         check("then nothing", b.shown == null && b.level == 0 && b.settled(null));
 

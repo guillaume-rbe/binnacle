@@ -100,7 +100,7 @@ final class Launch {
         try {
             c.startActivity(i);
         } catch (RuntimeException e) {
-            Toast.makeText(c, "Android settings → Apps → Binnacle → Display over other apps", Toast.LENGTH_LONG).show();
+            Toast.makeText(c, "Paramètres Android → Applis → Binnacle → Superposition aux autres applis", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -120,7 +120,7 @@ final class Launch {
 
     static boolean start(Context c, Intent i, boolean complain) {
         if (i == null) {
-            if (complain) Toast.makeText(c, "App not installed", Toast.LENGTH_SHORT).show();
+            if (complain) Toast.makeText(c, "Appli non installée", Toast.LENGTH_SHORT).show();
             return false;
         }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -128,7 +128,7 @@ final class Launch {
             c.startActivity(i);
             return true;
         } catch (RuntimeException e) {
-            if (complain) Toast.makeText(c, "Can't open: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            if (complain) Toast.makeText(c, "Ouverture impossible : " + e.getMessage(), Toast.LENGTH_SHORT).show();
             return false;
         }
     }

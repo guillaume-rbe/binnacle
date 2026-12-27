@@ -119,10 +119,10 @@ final class CanFeed implements Feed {
                     registered = false;
                 }
             });
-            status("CAN service disconnected, waiting");
+            status("Données de la voiture coupées, attente");
         }
         @Override public void onBindingDied(ComponentName n) {
-            status("CAN service stopped, reconnecting");
+            status("Données de la voiture arrêtées, reconnexion");
             unbind();
             scheduleRetry();
         }
@@ -168,7 +168,7 @@ final class CanFeed implements Feed {
             bound = false;
         }
         if (!bound) {
-            status("CAN service not found");
+            status("Service des données introuvable");
             scheduleRetry();
         } else {
             main.removeCallbacks(connectCheck);
@@ -180,7 +180,7 @@ final class CanFeed implements Feed {
     private final Runnable connectCheck = new Runnable() {
         @Override public void run() {
             if (!running || !bound || binder != null) return;
-            status("CAN service not answering, reconnecting");
+            status("Le service des données ne répond pas, reconnexion");
             unbind();
             bind();
         }
@@ -229,7 +229,7 @@ final class CanFeed implements Feed {
         } finally {
             d.recycle();
         }
-        status(registered ? null : "CAN register refused, retrying");
+        status(registered ? null : "Accès aux données refusé, nouvel essai");
         if (!registered) main.post(new Runnable() {
             @Override public void run() { scheduleRetry(); }
         });

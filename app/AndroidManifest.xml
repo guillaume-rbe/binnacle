@@ -35,7 +35,7 @@
          installer, which asks before installing and only accepts the same app signed with the same key. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Unit setup's Bluetooth name (BluetoothName): reads the dash's Bluetooth name and renames it
-         between "A007" and "CarPlay"; Phone notifications (PhoneAlerts, Bluetooth LE); and Keep Bluetooth
+         between "A007" and "Batmobile"; and Keep Bluetooth
          on while the car sleeps (BluetoothKeepOn), its one turn-on while the screen is off. Never turns
          Bluetooth off, scans for, pairs or connects to the car. -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
@@ -77,11 +77,11 @@
             </intent-filter>
         </activity>
         <activity android:name=".SetupActivity"
-            android:label="Set up Binnacle"
+            android:label="Configurer Binnacle"
             android:exported="false"
             android:theme="@style/Dash.List" />
         <activity android:name=".HubActivity"
-            android:label="Apps and settings"
+            android:label="Applis et réglages"
             android:exported="false"
             android:theme="@style/Dash.List" />
         <!-- Android's installer reports back here (opens its confirm screen, shows failures). -->

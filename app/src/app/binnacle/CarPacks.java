@@ -16,7 +16,7 @@ import java.util.zip.ZipInputStream;
  * Downloads car colour packs (renders for one model, colour and driving side) from this project's
  * GitHub release, over Wi-Fi, into the app's own files dir where CarArt looks first:
  * files/<hand>/<colour>/. "hand" names the set: rhd / lhd for the Model 3, y-rhd /
- * y-lhd for the Model Y (see HANDS). Only the Model 3 in silver is bundled in the APK.
+ * y-lhd for the Model Y (see HANDS). Only the owner's Model 3 (lhd, silver) is bundled in the APK (fork, 27 Dec).
  *
  * Fixed source: RELEASE_BASE + "binnacle-cars-<hand>-<colour>.zip" (the guard pins both), HTTPS
  * only, download only (GET). Entries are unpacked only if they stay inside the pack folder and are
@@ -73,9 +73,9 @@ final class CarPacks {
 
     /** Blocking: downloads and unpacks one pack. Call off the main thread. Throws with a short reason. */
     static void download(Context c, String hand, String colour, Progress progress) throws IOException {
-        if (!contains(HANDS, hand) || !contains(COLOURS, colour)) throw new IOException("unknown pack");
+        if (!contains(HANDS, hand) || !contains(COLOURS, colour)) throw new IOException("images inconnues");
         String key = hand + "/" + colour;
-        if (!begin(key)) throw new IOException("already downloading");
+        if (!begin(key)) throw new IOException("déjà en cours");
         boolean ok = false;
         try {
             fetch(c, hand, colour, progress);
@@ -96,7 +96,7 @@ final class CarPacks {
         if (dest == null) throw new IOException("no storage");
         File tmp = tmpDir(c, hand, colour);
         deleteTree(tmp);
-        if (!tmp.mkdirs()) throw new IOException("can't create folder");
+        if (!tmp.mkdirs()) throw new IOException("dossier impossible à créer");
 
         HttpURLConnection http = (HttpURLConnection) new URL(RELEASE_BASE + packName(hand, colour)).openConnection();
         http.setConnectTimeout(TIMEOUT_MS);
@@ -104,7 +104,7 @@ final class CarPacks {
         http.setInstanceFollowRedirects(true);   // GitHub serves release files through an HTTPS redirect
         try {
             int code = http.getResponseCode();
-            if (code != 200) throw new IOException(code == 404 ? "pack not published yet" : "server said " + code);
+            if (code != 200) throw new IOException(code == 404 ? "images pas encore en ligne" : "réponse du serveur : " + code);
             if (!"https".equals(http.getURL().getProtocol())) throw new IOException("not HTTPS");
             long total = 0;
             byte[] buf = new byte[64 * 1024];
@@ -115,14 +115,14 @@ final class CarPacks {
                     if (e.isDirectory()) continue;
                     if (!(name.endsWith(".png") || name.endsWith(".txt"))) continue;
                     File out = new File(tmp, name);
-                    if (!isInside(tmp, out)) throw new IOException("bad entry in pack");
+                    if (!isInside(tmp, out)) throw new IOException("fichier d'images incorrect");
                     File parent = out.getParentFile();
-                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("can't create folder");
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("dossier impossible à créer");
                     try (OutputStream os = new FileOutputStream(out)) {
                         int n;
                         while ((n = zip.read(buf)) > 0) {
                             total += n;
-                            if (total > MAX_BYTES) throw new IOException("pack too large");
+                            if (total > MAX_BYTES) throw new IOException("images trop lourdes");
                             os.write(buf, 0, n);
                         }
                     }
@@ -134,12 +134,12 @@ final class CarPacks {
         }
         if (!new File(tmp, "turn/0.png").isFile()) {
             deleteTree(tmp);
-            throw new IOException("pack incomplete");
+            throw new IOException("images incomplètes");
         }
         deleteTree(dest);
         if (!tmp.renameTo(dest)) {
             deleteTree(tmp);
-            throw new IOException("can't install pack");
+            throw new IOException("images impossibles à installer");
         }
     }
 
