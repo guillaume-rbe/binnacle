@@ -116,7 +116,7 @@ final class SeasonDecor {
             boolean f = FULL.equals(how);
             if (f != full) edges.invalidate();
             full = f;
-            int t = !OFF.equals(how) ? Season.of(d.get(Calendar.YEAR), month, d.get(Calendar.DAY_OF_MONTH)) : Season.NONE;
+            int t = !OFF.equals(how) ? Season.today(d.get(Calendar.YEAR), month, d.get(Calendar.DAY_OF_MONTH)) : Season.NONE;
             year = Season.newYear(d.get(Calendar.YEAR), month);
             if (t != theme) edges.invalidate();
             theme = t;
@@ -178,8 +178,33 @@ final class SeasonDecor {
                 egg(c, 252, 13, 10.5f, 0xfff4d58a, 0.05f);
                 break;
             case Season.MAY_DAY: lily(c); break;
-            case Season.AUTUMN: leaves(c, pw, 62, 1, r); break;
-            case Season.HALLOWEEN: web(c); leaves(c, pw, 34, 0.85f, r); break;
+            case Season.AUTUMN: leaves(c, pw, 62, 1, FALL, r); break;
+            case Season.HALLOWEEN: web(c); leaves(c, pw, 34, 0.85f, FALL, r); break;
+            case Season.AURORA: rim(c, pw, Style.light ? 0xff1fa58a : 0xff5df0b8); stars(c, pw, 26, r); break;
+            case Season.SPACE: rim(c, pw, Style.light ? 0xff7a62d6 : 0xffa995ff); stars(c, pw, 30, r); planet(c, 26, 26, 15); break;
+            case Season.CITY: {
+                rim(c, pw, Style.light ? 0xffb8862a : 0xffffd76a);
+                Path bat = bat();
+                float[][] q = {{34, 24, 26, -8}, {92, 20, 17, 7}, {138, 27, 13, -5}, {186, 21, 10, 8}};
+                for (float[] v : q) { c.save(); c.translate(v[0], v[1]); c.rotate(v[3]); c.scale(v[2], v[2]); c.drawPath(bat, Style.fill(Style.light ? 0xff3b3550 : 0xff5a6580)); c.restore(); }
+                break;
+            }
+            case Season.BALLOONS:
+                cloud(c, 44, 28, 40, 0.95f); cloud(c, 128, 24, 28, 0.8f); cloud(c, pw - 60, 26, 24, 0.7f);
+                balloon(c, 210, 16, 15, 0);
+                break;
+            case Season.LANTERNS: {
+                Path q = new Path();
+                q.moveTo(20, 20); q.quadTo(pw / 2, 34, pw - 20, 20);
+                c.drawPath(q, Style.stroke(0xff7a4a34, 1.6f));
+                int n = Math.round(pw / 62);
+                for (int i = 0; i < n; i++) { float f = (i + 0.5f) / n; lantern(c, 20 + f * (pw - 40), 33 + 14 * f * (1 - f) * 2, 11, i); }
+                break;
+            }
+            case Season.FOREST:
+                leaves(c, pw, 48, 0.95f, GREEN, r);
+                for (int i = 0; i < 14; i++) { float x = u(r, 6, pw * 0.9f), y = u(r, 16, 32); glow(c, x, y, 13, 0xe8ff8a, 0.8f); c.drawCircle(x, y, 2, Style.fill(0xfff6ffcf)); }
+                break;
             case Season.VALENTINE:
                 for (int i = 0; i < 24; i++) {
                     float q = (float) Math.pow(r.nextFloat(), 1.5) * 0.9f;
@@ -298,14 +323,14 @@ final class SeasonDecor {
     }
 
     /** Leaves lying along the top, thick at the outer corner, and a few caught down the outer side. */
-    private static void leaves(Canvas c, float pw, int n, float reach, Random r) {
+    private static void leaves(Canvas c, float pw, int n, float reach, int[] pal, Random r) {
         for (int i = n / 4; i > 0; i--) {
             float q = i / (n / 4f);
-            leaf(c, u(r, -10, 7), 40 + q * q * 250, 20 - 9 * q + u(r, -2, 2), u(r, 0, 6.3f), u(r, 0.6f, 1), FALL[r.nextInt(5)], r.nextInt(5) < 3);
+            leaf(c, u(r, -10, 7), 40 + q * q * 250, 20 - 9 * q + u(r, -2, 2), u(r, 0, 6.3f), u(r, 0.6f, 1), pal[r.nextInt(5)], pal == FALL && r.nextInt(5) < 3);
         }
         for (int i = 0; i < n; i++) {
             float q = (float) Math.pow(r.nextFloat(), 1.7) * reach;
-            leaf(c, 10 + q * (pw - 20), 23 + u(r, -7, 6) + (q < 0.06f ? 12 : 0), u(r, 11, 21) * (1 - 0.3f * q), u(r, 0, 6.3f), u(r, 0.6f, 1), FALL[r.nextInt(5)], r.nextInt(5) < 3);
+            leaf(c, 10 + q * (pw - 20), 23 + u(r, -7, 6) + (q < 0.06f ? 12 : 0), u(r, 11, 21) * (1 - 0.3f * q), u(r, 0, 6.3f), u(r, 0.6f, 1), pal[r.nextInt(5)], pal == FALL && r.nextInt(5) < 3);
         }
     }
 
@@ -430,6 +455,94 @@ final class SeasonDecor {
         c.restore();
     }
 
+    private static final int[] GREEN = {0xff4f9355, 0xff3c7d4a, 0xff6fb36a, 0xff2f6a3e, 0xff86b85e};
+
+    private static void stars(Canvas c, float pw, int n, Random r) {
+        for (int i = 0; i < n; i++) star(c, u(r, 4, pw - 4), u(r, 12, 34), u(r, 1.4f, i % 5 == 0 ? 6.5f : 3), 1);
+    }
+
+    /** A four-pointed star. */
+    private static void star(Canvas c, float x, float y, float s, float a) {
+        int rgb = Style.light ? 0x7d90b8 : 0xf2f6ff;
+        glow(c, x, y, s * 1.8f, rgb, 0.4f * a);
+        Path p = new Path();
+        p.moveTo(0, -1); p.quadTo(0.12f, -0.12f, 1, 0); p.quadTo(0.12f, 0.12f, 0, 1); p.quadTo(-0.12f, 0.12f, -1, 0); p.quadTo(-0.12f, -0.12f, 0, -1); p.close();
+        shape(c, p, x, y, s, 0, 1, alpha(rgb, a), alpha(rgb, a));
+    }
+
+    private static void planet(Canvas c, float x, float y, float s) {
+        c.save();
+        c.translate(x, y); c.rotate(-18); c.scale(s, s);
+        Paint ring = Style.stroke(0xffe2c391, 0.13f), thin = Style.stroke(0xb3b7a2e8, 0.07f);
+        RectF o = new RectF(-1.85f, -0.5f, 1.85f, 0.5f), o2 = new RectF(-1.6f, -0.4f, 1.6f, 0.4f);
+        c.drawArc(o, 180, 180, false, ring);
+        c.drawArc(o2, 180, 180, false, thin);
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setShader(new LinearGradient(-0.7f, -0.8f, 0.8f, 0.8f, 0xffffc58f, 0xff8b4a86, Shader.TileMode.CLAMP));
+        c.drawCircle(0, 0, 1, f);
+        Path disc = new Path();
+        disc.addCircle(0, 0, 1, Path.Direction.CW);
+        c.save();
+        c.clipPath(disc);
+        for (int i = 0; i < 4; i++) c.drawLine(-1, -0.55f + i * 0.36f, 1, -0.5f + i * 0.36f, Style.stroke(i % 2 == 0 ? 0x30fff0dc : 0x3052204f, 0.14f));
+        c.restore();
+        c.drawArc(o, 0, 180, false, ring);
+        c.drawArc(o2, 0, 180, false, thin);
+        c.restore();
+    }
+
+    private static void cloud(Canvas c, float x, float y, float s, float a) {
+        Path p = new Path();
+        for (float[] q : new float[][]{{-0.95f, 0.05f, 0.34f}, {-0.42f, -0.16f, 0.5f}, {0.22f, -0.1f, 0.44f}, {0.8f, 0.06f, 0.32f}}) {
+            Path o = new Path();
+            o.addCircle(x + q[0] * s, y + q[1] * s, q[2] * s, Path.Direction.CW);
+            p.op(o, Path.Op.UNION);
+        }
+        Path base = new Path();
+        base.addRoundRect(new RectF(x - 1.25f * s, y - 0.08f * s, x + 1.1f * s, y + 0.38f * s), 0.23f * s, 0.23f * s, Path.Direction.CW);
+        p.op(base, Path.Op.UNION);
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setShader(new LinearGradient(0, y - 0.6f * s, 0, y + 0.4f * s, alpha(0xffffff, a), alpha(Style.light ? 0xb9c8dc : 0x8296b4, a), Shader.TileMode.CLAMP));
+        c.drawPath(p, f);
+    }
+
+    private static final int[][] SILK = {{0xffff6b5e, 0xfffff0dc}, {0xff36a3e0, 0xfffff0dc}, {0xffffb648, 0xffe2553f}, {0xff7b62d8, 0xffffc9dd}};
+
+    /** A hot-air balloon; x, y: the middle of the envelope, s its radius. */
+    private static void balloon(Canvas c, float x, float y, float s, int k) {
+        c.save();
+        c.translate(x, y); c.scale(s, s);
+        Path p = new Path();
+        p.moveTo(0, -1); p.cubicTo(0.62f, -1, 1, -0.55f, 1, -0.05f); p.cubicTo(1, 0.5f, 0.42f, 0.85f, 0.2f, 1.22f); p.lineTo(-0.2f, 1.22f);
+        p.cubicTo(-0.42f, 0.85f, -1, 0.5f, -1, -0.05f); p.cubicTo(-1, -0.55f, -0.62f, -1, 0, -1); p.close();
+        c.save();
+        c.clipPath(p);
+        float[] at = {-1.02f, -0.72f, -0.26f, 0.26f, 0.72f, 1.02f};
+        for (int i = 0; i < 5; i++) {
+            Path g = new Path();
+            g.moveTo(0, -1.05f); g.cubicTo(at[i], -0.95f, at[i] * 1.05f, 0.35f, at[i] * 0.2f, 1.25f); g.lineTo(at[i + 1] * 0.2f, 1.25f); g.cubicTo(at[i + 1] * 1.05f, 0.35f, at[i + 1], -0.95f, 0, -1.05f); g.close();
+            c.drawPath(g, Style.fill(SILK[k % 4][i % 2]));
+        }
+        Paint sh = new Paint();
+        sh.setShader(new LinearGradient(-1, -0.4f, 1, 0.4f, 0x26ffffff, 0x66100a20, Shader.TileMode.CLAMP));
+        c.drawRect(-1.1f, -1.1f, 1.1f, 1.3f, sh);
+        c.restore();
+        Paint rope = Style.stroke(0xffc9b79c, 0.035f);
+        c.drawLine(-0.19f, 1.22f, -0.14f, 1.5f, rope);
+        c.drawLine(0.19f, 1.22f, 0.14f, 1.5f, rope);
+        c.drawRoundRect(new RectF(-0.17f, 1.5f, 0.17f, 1.76f), 0.05f, 0.05f, Style.fill(0xff8a5a38));
+        c.restore();
+    }
+
+    private static void lantern(Canvas c, float x, float y, float s, int k) {
+        glow(c, x, y, s * 2, 0xff9c3a, 0.5f);
+        Path p = new Path();
+        p.moveTo(-0.62f, -0.9f); p.quadTo(0, -1.08f, 0.62f, -0.9f); p.cubicTo(0.95f, -0.3f, 0.72f, 0.5f, 0.5f, 0.95f); p.lineTo(-0.5f, 0.95f); p.cubicTo(-0.72f, 0.5f, -0.95f, -0.3f, -0.62f, -0.9f); p.close();
+        shape(c, p, x, y, s, 0, 1, k % 3 == 1 ? 0xffe8553a : 0xffe9792c, k % 3 == 1 ? 0xffffb066 : 0xffffd98a);
+        glow(c, x, y + s * 0.55f, s * 0.7f, 0xfff3c4, 0.9f);
+        c.drawLine(x - s * 0.5f, y + s * 0.95f, x + s * 0.5f, y + s * 0.95f, Style.stroke(0xff8a3f1c, s * 0.12f));
+    }
+
     private static final int[] FALL = {0xffd9772b, 0xffc24a22, 0xffe0a33a, 0xff9d3b22, 0xffb8642c};
 
     private static void leaf(Canvas c, float x, float y, float s, float rot, float squash, int col, boolean maple) {
@@ -552,6 +665,10 @@ final class SeasonDecor {
                 burst(c, cx, 128, 106, sec, 0.7f, Style.light ? 0x9aa7b8 : 0xffffff, 0xdfe8f5);
                 burst(c, cx + 324, 150, 108, sec, 1.4f, 0xff4d57, 0xffb6ba);
                 break;
+            case Season.AURORA: twinkle(c, left, w, sec, 46); break;
+            case Season.SPACE: twinkle(c, left, w, sec, 64); break;
+            case Season.CITY: bats(c, cx - 40, sec); break;
+            case Season.BALLOONS: balloons(c, cx, sec); break;
             default: falling(c, t, left, w, false);
         }
         c.restore();
@@ -581,6 +698,8 @@ final class SeasonDecor {
             case Season.HALLOWEEN: fall(c, left, w, sec, 22, 28, 54, 9, 22, 60, true); break;
             case Season.NEW_YEAR: fall(c, left, w, sec, 34, 10, 22, 2.5f, 6, 20, false); break;
             case Season.BASTILLE: fall(c, left, w, sec, 24, 24, 44, 3, 6, 30, true); break;
+            case Season.LANTERNS: fall(c, left, w, sec, 30, -34, -12, 9, 34, 22, false); break;
+            case Season.FOREST: fall(c, left, w, sec, 46, -14, -4, 5, 15, 60, false); break;
             default: break;
         }
         few = false;
@@ -636,6 +755,42 @@ final class SeasonDecor {
             c.drawBitmap(s, m, bmp);
         }
         bmp.setAlpha(255);
+    }
+
+    /** Stars that breathe, and now and then a shooting one. */
+    private void twinkle(Canvas c, float left, float w, float sec, int n) {
+        int rgb = Style.light ? 0x7d90b8 : 0xf2f6ff;
+        for (int i = 0; i < n; i++) {
+            float a = 0.35f + 0.6f * Math.abs((float) Math.sin(sec * (0.3f + 0.6f * hash(i, 11)) + 6 * hash(i, 12)));
+            float x = left + w * hash(i, 13), y = 255 * hash(i, 14), s = 0.8f + 1.7f * hash(i, 15) * hash(i, 15);
+            dot.setColor(alpha(rgb, a * 0.3f));
+            c.drawCircle(x, y, s * 2.4f, dot);
+            dot.setColor(alpha(rgb, a));
+            c.drawCircle(x, y, s, dot);
+        }
+        float at = sec % 6.5f;
+        if (at > 1.1f || app.car.speed > 0) return;
+        int k = (int) (sec / 6.5f);
+        float x = left + w * (0.35f + 0.5f * hash(k, 16)) - 330 * at, y = 30 + 70 * hash(k, 17) + 120 * at, a = (float) Math.sin(Math.PI * at / 1.1f);
+        for (int q = 0; q < 8; q++) {
+            line.setColor(alpha(rgb, a * (1 - q / 8f)));
+            line.setStrokeWidth(2.6f - q * 0.25f);
+            c.drawLine(x + q * 15, y - q * 5.5f, x + (q + 1) * 15, y - (q + 1) * 5.5f, line);
+        }
+    }
+
+    private void balloons(Canvas c, float cx, float sec) {
+        float[][] q = {{-330, 150, 74, 0}, {300, 118, 58, 1}, {412, 238, 34, 2}, {-150, 78, 32, 3}, {130, 66, 24, 0}};
+        for (int i = 0; i < q.length; i++) {
+            Bitmap s = sprites[(int) q[i][3] % sprites.length];
+            float k = q[i][2] / 74;
+            m.reset();
+            m.postTranslate(-s.getWidth() / 2f, -84);
+            m.postScale(k, k);
+            m.postRotate((float) Math.sin(sec * 0.5f + i) * 2.5f);
+            m.postTranslate(cx + q[i][0] + 26 * (float) Math.sin(sec * 0.09f + i * 1.9f), q[i][1] + 9 * (float) Math.sin(sec * 0.4f + i * 1.3f));
+            c.drawBitmap(s, m, bmp);
+        }
     }
 
     private void bats(Canvas c, float cx, float sec) {
@@ -774,6 +929,56 @@ final class SeasonDecor {
                 pumpkin(c, cx - 440, 600, 34);
                 break;
             }
+            case Season.AURORA: {
+                int[] col = {0x3df0a8, 0x46d8e0, 0x9a6bff};
+                for (int k = 2; k >= 0; k--) for (int x = 0; x < w; x += 5) {
+                    float y = 205 - k * 32 + 34 * (float) Math.sin(x / 165f + k * 2.1f) + 13 * (float) Math.sin(x / 57f + k);
+                    float h = 130 + 46 * (float) Math.sin(x / 90f + k * 1.7f), a = (l ? 0.42f : 0.34f) * (0.62f + 0.38f * (float) Math.sin(x / 23f + k * 3));
+                    Paint p = new Paint();
+                    p.setShader(new LinearGradient(0, y - h, 0, y + 22, new int[]{alpha(0x9a6bff, 0), alpha(col[k], a * 0.55f), alpha(col[k], a), alpha(col[k], 0)}, new float[]{0, 0.5f, 0.86f, 1}, Shader.TileMode.CLAMP));
+                    c.drawRect(x, y - h, x + 5, y + 22, p);
+                }
+                hills(c, w, 262, 88, l ? 0xff9db4c8 : 0xff22384c, r);
+                hills(c, w, 276, 48, l ? 0xff7f9ab2 : 0xff15273a, r);
+                floor(c, cx, 0x3df0a8, 0.22f);
+                break;
+            }
+            case Season.BALLOONS:
+                glow(c, cx, 262, 640, 0xffa76b, l ? 0.36f : 0.26f);
+                cloud(c, cx - 210, 214, 62, l ? 0.9f : 0.24f);
+                cloud(c, cx + 180, 190, 74, l ? 0.9f : 0.22f);
+                cloud(c, cx - 440, 60, 50, l ? 0.8f : 0.18f);
+                hills(c, w, 264, 64, l ? 0xffb6c7a8 : 0xff2f4a4c, r);
+                hills(c, w, 280, 36, l ? 0xff94ad88 : 0xff1e3638, r);
+                floor(c, cx, 0xffa76b, 0.2f);
+                break;
+            case Season.CITY: city(c, w, r); floor(c, cx, 0xffd76a, 0.18f); break;
+            case Season.SPACE:
+                glow(c, cx - 200, 120, 460, 0x6a4bd8, l ? 0.24f : 0.32f);
+                glow(c, cx + 240, 170, 420, 0x2f7fd0, l ? 0.2f : 0.24f);
+                glow(c, cx + 40, 60, 260, 0xd85a9a, 0.16f);
+                planet(c, cx + 300, 132, 72);
+                shape(c, disc(), cx - 330, 116, 34, 0, 1, 0xffe9edf4, 0xff76839a);
+                for (float[] q : new float[][]{{-342, 106, 7}, {-320, 124, 9}, {-338, 134, 5}}) c.drawCircle(cx + q[0], q[1], q[2], Style.fill(0x33303c50));
+                shape(c, disc(), cx - 120, 60, 13, 0, 1, 0xff7ad0e8, 0xff2a5a8c);
+                floor(c, cx, 0x8a6bff, 0.24f);
+                break;
+            case Season.LANTERNS:
+                glow(c, cx, 230, 640, 0xff8a3a, l ? 0.26f : 0.22f);
+                hills(c, w, 266, 70, l ? 0xffd2b7a6 : 0xff33283a, r);
+                hills(c, w, 280, 36, l ? 0xffbd9c8a : 0xff231c2c, r);
+                floor(c, cx, 0xff9c3a, 0.26f);
+                break;
+            case Season.FOREST:
+                glow(c, cx + 60, 120, 520, 0xb8d8a0, l ? 0.28f : 0.16f);
+                shape(c, disc(), cx + 60, 118, 54, 0, 1, 0xfffbf6df, 0xffd9d3b0);
+                for (int k = 0; k < 2; k++) for (int i = 0; i < 15; i++) {
+                    float x = w * (i + 0.5f * k) / 14f, h = u(r, 90, 170) - k * 30;
+                    if (Math.abs(x - cx - 60) < 110) h *= 0.55f;
+                    pine(c, x, 300 + k * 14, h, k == 0 ? (l ? 0xff9db8a4 : 0xff25423f) : (l ? 0xff7c9c86 : 0xff1a322f));
+                }
+                floor(c, cx, 0xc8f07a, 0.2f);
+                break;
             default: break;
         }
         // light, staves and mist fade out before the panels instead of stopping dead at their edge
@@ -810,10 +1015,87 @@ final class SeasonDecor {
                     glow(c, 0, 0, 170, Style.light ? 0xffffff : 0xdfeaf7, 0.95f);
                     c.restore();
                     break;
+                case Season.FOREST:
+                    pine(c, 150, ground - 20, side == 0 ? 230 : 190, Style.light ? 0xff5f8a6c : 0xff24493f);
+                    pine(c, 54, ground, side == 0 ? 330 : 380, Style.light ? 0xff47745a : 0xff2d5a4a);
+                    break;
                 case Season.AUTUMN: case Season.SPRING: case Season.EASTER: limb(c, t == Season.AUTUMN, side == 0 ? 1 : 0.84f, r); break;
                 default: break;
             }
             c.restore();
+        }
+    }
+
+    private static Path disc() {
+        Path p = new Path();
+        p.addCircle(0, 0, 1, Path.Direction.CW);
+        return p;
+    }
+
+    /** A line of hills standing on y, melting into the ground below it. */
+    private static void hills(Canvas c, int w, float y, float high, int col, Random r) {
+        float a = u(r, 0, 6), b = u(r, 0, 6);
+        Path p = new Path();
+        p.moveTo(0, y + 130);
+        for (int x = 0; x <= w; x += 8) p.lineTo(x, y - high * (0.5f + 0.3f * (float) Math.sin(x / 118f + a) + 0.2f * (float) Math.sin(x / 47f + b)));
+        p.lineTo(w, y + 130);
+        p.close();
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setShader(new LinearGradient(0, y, 0, y + 130, col, col & 0xffffff, Shader.TileMode.CLAMP));
+        c.drawPath(p, f);
+    }
+
+    /** A plain fir, no snow. */
+    private static void pine(Canvas c, float x, float y, float h, int col) {
+        c.drawRect(x - h * 0.025f, y - h * 0.12f, x + h * 0.025f, y, Style.fill(blend(col, 0xff4a3222, 0.6f)));
+        for (int k = 0; k < 5; k++) {
+            float top = y - h * (0.42f + 0.145f * k), low = y - h * (0.08f + 0.165f * k), half = h * (0.29f - 0.05f * k);
+            Path p = new Path();
+            p.moveTo(x, top); p.quadTo(x + half * 0.35f, (top + low) / 2, x + half, low); p.quadTo(x, low + h * 0.05f, x - half, low); p.quadTo(x - half * 0.35f, (top + low) / 2, x, top); p.close();
+            Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+            f.setShader(new LinearGradient(x - half, 0, x + half, 0, blend(col, 0xffcfe8b0, 0.14f), dark(col), Shader.TileMode.CLAMP));
+            c.drawPath(p, f);
+        }
+    }
+
+    /** The town at night, a searchlight and a bat in its light: the dash is called Batmobile. */
+    private static void city(Canvas c, int w, Random r) {
+        boolean l = Style.light;
+        float cx = w / 2f, sx = cx + 232, sy = 104, base = 300;
+        glow(c, cx, 290, 620, 0xffb45c, l ? 0.26f : 0.2f);
+        Path beam = new Path();
+        beam.moveTo(cx - 250, 250); beam.lineTo(sx - 30, sy - 74); beam.lineTo(sx + 34, sy + 72); beam.lineTo(cx - 238, 254); beam.close();
+        Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
+        light.setShader(new LinearGradient(cx - 244, 252, sx, sy, l ? 0x99ffd76a : 0x73ffe9a8, l ? 0x33ffd76a : 0x1fffe9a8, Shader.TileMode.CLAMP));
+        c.drawPath(beam, light);
+        glow(c, sx, sy, 150, 0xffe08a, 0.45f);
+        c.save();
+        c.translate(sx, sy); c.rotate(-10); c.scale(1.28f, 1);
+        shape(c, disc(), 0, 0, 74, 0, 1, 0xfffff2b8, 0xffffcf5c);
+        c.restore();
+        c.save();
+        c.translate(sx, sy + 4); c.rotate(-10); c.scale(76, 88);
+        c.drawPath(bat(), Style.fill(0xff17141f));
+        c.restore();
+        for (int row = 0; row < 2; row++) {
+            int col = row == 0 ? (l ? 0xffb4c0d0 : 0xff25324a) : (l ? 0xff93a3b8 : 0xff18233a);
+            float x = -10;
+            while (x < w) {
+                float bw = u(r, 44, 84), mid = Math.abs(x + bw / 2 - cx) / cx, h = (row == 0 ? 60 : 24) + u(r, 0, 70) + 60 * mid;
+                if (x < sx + 110 && x + bw > sx - 110) h = Math.min(h, 72 + (h % 34));      // the light stays in view
+                float top = base - h;
+                Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+                f.setShader(new LinearGradient(0, base - 10, 0, base + 120, col, col & 0xffffff, Shader.TileMode.CLAMP));
+                c.drawRect(x, top, x + bw - 3, base + 120, f);
+                if (r.nextInt(3) == 0) c.drawRect(x + bw * 0.45f, top - 22, x + bw * 0.45f + 3, top, f);
+                Paint win = Style.fill(0);
+                for (float y = top + 10; y < base + 30; y += 13) for (float q = x + 8; q < x + bw - 14; q += 12) {
+                    if (r.nextInt(5) > 1) continue;
+                    win.setColor(alpha(l ? 0xfff6d8 : 0xffd98a, u(r, 0.35f, 0.9f) * (y > base ? 1 - (y - base) / 40 : 1)));
+                    c.drawRect(q, y, q + 5, y + 7, win);
+                }
+                x += bw;
+            }
         }
     }
 
@@ -990,11 +1272,17 @@ final class SeasonDecor {
 
     /** The small things that move, each drawn once, in 48 px at twice the size. */
     private static Bitmap[] sprites(int t) {
-        int n = t == Season.AUTUMN || t == Season.HALLOWEEN ? 6 : t == Season.BASTILLE ? 3 : t == Season.MUSIC ? 4 : t == Season.APRIL_FOOL ? 3 : 1;
+        int n = t == Season.AUTUMN || t == Season.HALLOWEEN ? 6 : t == Season.BASTILLE ? 3 : t == Season.MUSIC ? 4 : t == Season.APRIL_FOOL || t == Season.LANTERNS ? 3 : t == Season.BALLOONS ? 4 : 1;
         Bitmap[] all = new Bitmap[n];
         for (int i = 0; i < n; i++) {
             Bitmap b = Bitmap.createBitmap(t == Season.APRIL_FOOL ? 256 : 96, t == Season.APRIL_FOOL ? 128 : 96, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(b);
+            if (t == Season.BALLOONS) {
+                b = Bitmap.createBitmap(160, 220, Bitmap.Config.ARGB_8888);
+                balloon(new Canvas(b), 80, 84, 74, i);
+                all[i] = b;
+                continue;
+            }
             c.scale(2, 2);
             float o = 24;
             switch (t) {
@@ -1006,6 +1294,8 @@ final class SeasonDecor {
                 case Season.HALLOWEEN: leaf(c, o, o, 22, 0, 1, FALL[i % 5], i < 4); break;
                 case Season.NEW_YEAR: glow(c, o, o, 23, Style.light ? 0xc48a1e : 0xffd27a, 0.8f); c.drawCircle(o, o, 6, Style.fill(Style.light ? 0xffc48a1e : 0xffffecc0)); break;
                 case Season.BASTILLE: c.drawRoundRect(new RectF(10, 15, 38, 33), 4, 4, Style.fill(new int[]{0xff4f8cff, Style.light ? 0xffc3ccd8 : 0xffffffff, 0xffff4d57}[i])); break;
+                case Season.LANTERNS: lantern(c, o, o, 12, i); break;
+                case Season.FOREST: glow(c, o, o, 23, Style.light ? 0x9ab82e : 0xe0ff7a, 0.9f); c.drawCircle(o, o, 5, Style.fill(Style.light ? 0xff9ab82e : 0xfff8ffd6)); break;
                 case Season.VALENTINE: heart(c, o, o, 19, 0, 255); break;
                 case Season.MUSIC: note(c, 17, 30, 12, 0, new int[]{0xff36b9ff, 0xffff6fa3, 0xffffc56b, 0xff7ddf9a}[i], false); break;
                 case Season.APRIL_FOOL: fish(c, 64, 32, 38, 0, new int[]{0xfff7f1e3, 0xffbfe3f2, 0xfff6c9b0}[i]); break;

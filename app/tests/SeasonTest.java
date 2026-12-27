@@ -43,6 +43,25 @@ public class SeasonTest {
         int bare = 0;
         for (int m = 1; m <= 12; m++) for (int d = 1; d <= len[m - 1]; d++) if (Season.of(2027, m, d) == Season.NONE) bare++;
         is("every day has a decor", bare, 0);
+        // the surprises: one week in two, a whole week long, never on a special date, all six in the year
+        boolean special = true, whole = true;
+        int seasons = 0, surprises = 0, seen = 0, week = -1;
+        java.util.Calendar c = new java.util.GregorianCalendar(2027, 0, 4);      // a Monday
+        for (int i = 0; i < 728; i++, c.add(java.util.Calendar.DAY_OF_MONTH, 1)) {
+            int y = c.get(java.util.Calendar.YEAR), m = c.get(java.util.Calendar.MONTH) + 1, d = c.get(java.util.Calendar.DAY_OF_MONTH);
+            int of = Season.of(y, m, d), t = Season.today(y, m, d);
+            if (i % 7 == 0) week = -1;
+            if (of > Season.AUTUMN) { special &= t == of; continue; }
+            if (t >= Season.AURORA) { surprises++; seen |= 1 << t - Season.AURORA; } else { seasons++; special &= t == of; }
+            int kind = t >= Season.AURORA ? t : 0;
+            if (week >= 0) whole &= kind == week;
+            week = kind;
+        }
+        is("special dates and seasons kept", special ? 1 : 0, 1);
+        is("a surprise lasts its week", whole ? 1 : 0, 1);
+        is("about one ordinary day in two", Math.abs(surprises - seasons) < 60 ? 1 : 0, 1);
+        is("all six surprises seen", seen, 63);
+        is("clock not set, no surprise", Season.today(1970, 1, 8), Season.NONE);
         if (failed > 0) System.exit(1);
     }
 }

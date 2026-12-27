@@ -84,7 +84,9 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   en roulant ; à l'arrêt, quelques feuilles ou flocons à droite de la consigne. Plage et palmiers l'été,
   sapins l'hiver, grandes branches au printemps et en automne. Hiver, printemps, été, automne ; Noël et Halloween tout le mois ; Nouvel an 31/12-3/01 ;
   Saint-Valentin 8-14/02 ; 1er avril ; Pâques (la semaine d'avant jusqu'au lundi) ; 1er mai ;
-  Fête de la musique 21/06 ; 14 Juillet 13-14/07.
+  Fête de la musique 21/06 ; 14 Juillet 13-14/07. Le reste du temps, une semaine sur deux est une
+  surprise tirée au hasard (`Season.today`) : aurore boréale, montgolfières, ville et projecteur
+  chauve-souris, espace, lanternes, forêt aux lucioles ; les six passent avant qu'une revienne.
 
 Voiture : Tesla **Model 3**, conduite à gauche. Écran : ZIQI **A007** (« Dash 3 »), Android 10,
 firmware `A007-userdebug 12 SP1A.210812.016 202307271421`, ADB root possible (`adb root`, build

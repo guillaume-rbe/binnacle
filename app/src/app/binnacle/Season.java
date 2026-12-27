@@ -9,7 +9,27 @@ final class Season {
 
     static final int NONE = 0, WINTER = 1, SPRING = 2, SUMMER = 3, AUTUMN = 4,
             CHRISTMAS = 5, NEW_YEAR = 6, VALENTINE = 7, APRIL_FOOL = 8, EASTER = 9, MAY_DAY = 10,
-            MUSIC = 11, BASTILLE = 12, HALLOWEEN = 13;
+            MUSIC = 11, BASTILLE = 12, HALLOWEEN = 13,
+            // the surprises of ordinary weeks
+            AURORA = 14, BALLOONS = 15, CITY = 16, SPACE = 17, LANTERNS = 18, FOREST = 19;
+    private static final int SURPRISES = 6;
+
+    /**
+     * What the dash shows: of(), but with nothing special on, every other week (Monday to Sunday) is a
+     * surprise (owner, 27 Dec). Drawn at random, all six before one comes back, and always the same for
+     * the same day: a restart doesn't change it.
+     */
+    static int today(int year, int month, int day) {
+        int t = of(year, month, day);
+        if (t < WINTER || t > AUTUMN) return t;
+        int y = year - 1, week = (365 * y + y / 4 - y / 100 + y / 400 + dayOfYear(year, month, day) - 1) / 7;
+        if (week % 2 == 0) return t;
+        int turn = week / 2, round = turn / SURPRISES;
+        int[] order = {0, 1, 2, 3, 4, 5};
+        java.util.Random r = new java.util.Random(round * 7919L);
+        for (int i = SURPRISES - 1; i > 0; i--) { int k = r.nextInt(i + 1), o = order[i]; order[i] = order[k]; order[k] = o; }
+        return AURORA + order[turn % SURPRISES];
+    }
 
     /** month 1-12. A date from before this was written is a clock that isn't set yet: nothing. */
     static int of(int year, int month, int day) {
