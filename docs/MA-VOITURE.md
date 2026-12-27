@@ -77,7 +77,9 @@ Depuis la 1.0.1 de lotech, ce fork vit sa vie : je n'utilise plus l'appli de lot
   masqué pendant les radars ; `1.1.4` (35), avec CarPlay 1.4.34 : l'écran s'appelle « Batmobile » (Bluetooth et iPhone), réglage
   *Name the dash Batmobile* d'Unit setup ; `1.1.3` (34) : nouveaux widgets de droite, page Ruban LED (avec Ruban LED 1.2),
   pneus en bar par défaut ; `1.1.5` (36) : décors de saison ;
-  `1.1.6` (37) : l'été, larges feuilles de palmier et hibiscus dans les angles du haut.
+  `1.1.6` (37) : l'été, larges feuilles de palmier et hibiscus dans les angles du haut ; neuf décors renforcés
+  au même endroit pour se voir avec CarPlay (Nouvel an, 1er avril, muguet, musique, 14 Juillet, aurore,
+  montgolfières, ville, espace).
 - **Décors de saison** (`Season` pour les dates, `SeasonDecor` pour le dessin ; Réglages → Display →
   *Décor de saison* : Off / Discret / Complet, Complet par défaut). Sans Internet, la date suffit.
   Visibles à l'arrêt et en roulant, mais **animés seulement à l'arrêt** (comme les animations du
